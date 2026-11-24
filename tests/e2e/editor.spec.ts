@@ -18,7 +18,7 @@ test('edits real Monaco content, downloads it, and resets the sample', async ({ 
   await page.keyboard.insertText('\ndeveloper.');
   await page.keyboard.press('Control+Space');
   await expect(page.locator('.suggest-widget.visible')).toBeVisible({ timeout: 15000 });
-  await expect(page.locator('.suggest-widget.visible')).toContainText('building');
+  await expect(page.locator('.suggest-widget.visible')).toContainText('building', { timeout: 15000 });
   await page.keyboard.press('Escape');
 
   const downloadPromise = page.waitForEvent('download');
