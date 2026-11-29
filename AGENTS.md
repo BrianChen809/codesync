@@ -53,9 +53,9 @@ do not generate the whole system at once.
 
 ## Current milestone and commands
 
-Milestone 2, part 1: local frontend/backend connection. Single-file Monaco editor
-with an Express health endpoint and browser status polling. Shared editing and
-persistence are not implemented yet.
+Milestone 2, part 2: one temporary Yjs shared document through a Node WebSocket
+service, y-websocket and y-monaco. HTTP health polling remains separate. No database,
+accounts, durable saves or live cursor tracking yet.
 Use Node.js 24 and npm workspaces. Run commands from the repository root:
 
 ```powershell
@@ -77,5 +77,11 @@ backend TypeScript directly during development, with type checking done separate
 Jest tests workspace behavior with a substitute editor, backend connection recovery
 with simulated requests, and the Express API over real local HTTP. Playwright starts
 both services and tests real Monaco, the proxy/API path and simulated transport
-failure in desktop and mobile Chromium. It does not prove document synchronization
-or real process-failure recovery. No WebSockets or Yjs have been added yet.
+failure in desktop and mobile Chromium. Additional tests cover independent-browser
+convergence, local-user undo, shared reset, reload and real WebSocket protocol flow.
+They do not establish full process-failure recovery or durability. Browser tests run
+serially because all use the same fixed room. Disable BroadcastChannel so tests and
+the product actually exercise the server. Use one shared template in packages/protocol.
+Version the reserved seed identity in collaboration.ts if changing the template.
+Never seed each browser independently. Keep initial loading read-only and never
+remount a new document to implement reset; reset is a transaction for all clients.

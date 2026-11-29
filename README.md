@@ -2,8 +2,8 @@
 
 A collaborative code editor built one working milestone at a time. The long-term
 goal is shared editing, persistent workspaces, distributed synchronization and
-isolated code execution. **Currently implemented: a local, single-file editor and
-a frontend/backend connection with health status. Shared editing comes next.**
+isolated code execution. **Currently implemented: a local, single-file editor with
+real-time shared text through one backend. Storage is temporary and in memory.**
 
 ## Run locally
 
@@ -39,32 +39,39 @@ or use the already-running matching service. Do not expose this prototype public
 
 ## Try the current part
 
-1. Edit `main.ts` in the browser. TypeScript highlighting and suggestions use Monaco,
+1. With both services running, open **http://127.0.0.1:5173** in two tabs.
+   Wait for **Shared session connected**; first-time loading is read-only until synchronized.
+2. Edit `main.ts` in either tab and watch the other update. TypeScript highlighting and suggestions use Monaco,
    the editor component from VS Code. Press Ctrl+Space to request suggestions.
-2. Use **Download file** to keep a copy of the current text.
-3. Use **Reset sample** to discard changes after confirmation.
-4. With both services running, the footer shows **Backend connected**.
-5. Stop the backend with Ctrl+C. Within a few seconds the footer shows
-   **Backend unavailable · retrying**, while local editing keeps working.
-6. Restart it with `npm run dev:server`. The label recovers automatically.
+3. Use **Download file** to keep a copy of the shared text.
+4. **Reset sample** replaces the document for everyone after confirmation.
+5. Closing/reloading one tab recovers the current document from the running server.
+6. The HTTP health label (**Backend connected**) and WebSocket session label are
+   separate: a healthy HTTP endpoint does not prove the editor is synchronized.
 
 You can also open **http://127.0.0.1:3001/api/health** to see the backend's JSON
 response. This endpoint only reports that the server is running.
 
-Changes exist only in this tab. Closing or reloading discards them. The application
-requests a browser warning for modified text; browsers may suppress that warning.
-Downloading a file does not create a server save. There is no collaboration,
-authentication, automatic saving, multi-file management or code execution yet.
+The server retains one shared document even when every tab closes, until that server
+stops. Browsers also keep their own in-memory replicas. After initial synchronization,
+disconnected tabs can keep editing and retry their connection, but closing such a tab
+can lose unsent changes. There is no durable save acknowledgment or database.
+If all replicas are gone, the edits are gone. The app requests a browser warning for
+modified text, but browsers may suppress it. Download a copy before stopping services.
+There is no authentication, multi-file management, live cursor tracking or code execution yet.
 
 ## How this part works
 
-React manages the workspace interface. Monaco handles text editing and reports
-changes to React, which updates the unsaved status and supplies the download content.
-Vite runs the local development server and builds browser assets. TypeScript checks
-for inconsistent types before a build. Vite forwards browser requests for `/api/health`
-to the new Express backend; React uses its responses to update the connection label.
-Express is a Node.js framework for handling HTTP requests. Editor text is not sent
-to the backend yet. No user code is executed by the application.
+React manages the workspace interface; Monaco handles editing. A Yjs document holds
+shared text and `y-monaco` binds it to Monaco. `y-websocket` sends binary updates
+through Vite's WebSocket proxy to the Node backend, which applies and broadcasts them.
+Yjs merges concurrent edits. Cross-tab BroadcastChannel synchronization is disabled,
+so updates really go through the server. Each user's undo tracks their own changes.
+
+Express still handles HTTP requests such as `/api/health`; `ws` handles WebSocket
+connections on that same HTTP server. `y-protocols` implements Yjs's synchronization
+protocol. The starter text is defined once in `packages/protocol/` and seeded by the
+server. No user code is executed by the application.
 
 ## Verify
 
@@ -77,15 +84,18 @@ npm run test:e2e
 
 - Jest checks edit status, reset confirmation and the leave-page warning using a
   lightweight substitute for Monaco, plus timeout/retry behavior for backend health.
-- Backend integration tests exercise the Express routes over real local HTTP.
+- Backend integration tests exercise HTTP, concurrent edits over real WebSockets,
+  late joiners, retaining text with zero clients, seed identity after server-state
+  recreation, malformed frames and origin rejection.
 - The build includes TypeScript checking and builds both frontend and backend.
 - Playwright opens real Chromium in desktop and mobile sizes, edits Monaco,
   verifies a downloaded file and resets the sample. It also tests the real API via
-  Vite's proxy and simulates a browser network outage followed by recovery.
+  Vite's proxy and simulates an HTTP request outage followed by recovery. Independent
+  browser contexts verify shared edits, user-specific undo, reset and reload.
 - Playwright starts both services automatically if they are not already running.
 - GitHub Actions runs these checks on pushes and pull requests. It does not deploy.
 
-Verified locally on Windows with Node.js 24: 7 Jest tests, 6 Playwright checks
+Verified locally on Windows with Node.js 24: 12 Jest tests, 8 Playwright checks
 (desktop/mobile Chromium), TypeScript checks and both production builds passed.
 The GitHub Actions workflow has not yet been run remotely. In a restricted Windows
 execution environment, Playwright may require permission to terminate its own
@@ -95,6 +105,13 @@ The first Playwright run needs a browser download. On Linux, use
 `npx playwright install --with-deps chromium` if system libraries are missing.
 
 ## Known limitations
+
+This is one unauthenticated local demo room, not user workspaces. The prototype
+accepts at most 16 WebSocket connections and 64 KiB per incoming message; large
+pastes or long-running documents may exceed these limits and disconnect. No total
+document quota, per-user rate limits or production abuse protection exists yet.
+Keep experiments small. Initial sync and an open connection are not durability guarantees.
+Live cursors and full process-failure/reconnection testing are a later part.
 
 Monaco makes the initial browser bundle large; optimization will follow measurement.
 The initial online dependency audit reported 2 low-severity advisories through
@@ -109,7 +126,8 @@ online advisory check.
 
 ```text
 apps/web/             React interface and Monaco editor
-apps/server/          Local Express API and HTTP integration tests
+apps/server/          Express API, in-memory Yjs/WebSocket service and integration tests
+packages/protocol/    Shared starter text and document name
 tests/                Test setup and real-browser smoke tests
 .github/workflows/    Continuous integration checks
 ```

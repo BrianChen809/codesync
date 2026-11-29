@@ -5,6 +5,11 @@ test('edits real Monaco content, downloads it, and resets the sample', async ({ 
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
+  await expect(page.getByText('Shared session connected', { exact: true })).toBeVisible();
+  if (await page.getByRole('button', { name: 'Reset sample' }).isEnabled()) {
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.getByRole('button', { name: 'Reset sample' }).click();
+  }
   await expect(page.getByRole('heading', { name: 'main.ts', exact: true })).toBeVisible();
   const editor = page.getByRole('textbox', { name: 'Code editor for main.ts' });
   await expect(editor).toBeAttached();
@@ -12,7 +17,7 @@ test('edits real Monaco content, downloads it, and resets the sample', async ({ 
   await page.locator('.monaco-editor .view-lines').click({ position: { x: 30, y: 12 } });
   await page.keyboard.press('ControlOrMeta+Home');
   await page.keyboard.insertText('// browser smoke test\n');
-  await expect(page.getByRole('status')).toHaveText('Edited in this tab · not saved');
+  await expect(page.getByRole('status')).toHaveText('Edited document · not saved permanently');
 
   await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.insertText('\ndeveloper.');
@@ -29,7 +34,7 @@ test('edits real Monaco content, downloads it, and resets the sample', async ({ 
 
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Reset sample' }).click();
-  await expect(page.getByRole('status')).toHaveText('Sample loaded · not saved');
+  await expect(page.getByRole('status')).toHaveText('Sample loaded · not saved permanently');
   await expect(page.getByRole('button', { name: 'Reset sample' })).toBeDisabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(errors).toEqual([]);

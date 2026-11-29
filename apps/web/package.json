@@ -10,8 +10,12 @@
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {
+    "@codesync/protocol": "*",
     "monaco-editor": "^0.57.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "y-monaco": "^0.1.6",
+    "y-websocket": "^3.1.0",
+    "yjs": "^13.6.33"
   }
 }

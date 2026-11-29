@@ -1,8 +1,9 @@
 # Benchmarks
 
 No performance benchmarks have been run. Functional tests and build duration are
-not capacity or synchronization measurements. A local backend health endpoint now
-exists, but shared editing is not implemented. Its browser poll interval (3 seconds
+not capacity or synchronization measurements. Shared editing now runs through a
+single local backend, with functional convergence tests but no measured latency or
+capacity. The health endpoint's browser poll interval (3 seconds
 after a request completes) and request timeout (2.5 seconds) are configuration values,
 not measured recovery or collaboration latency. Simulated connection-failure tests
 are functional checks, not server-failure benchmarks.

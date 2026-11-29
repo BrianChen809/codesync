@@ -1,6 +1,6 @@
 # Architecture
 
-## Current: milestone 2, part 1 — local backend connection
+## Current: milestone 2, part 2 — shared editing
 
 Vite serves the frontend locally. React displays the
 workspace and manages its current text; Monaco handles editing and suggestions.
@@ -8,21 +8,25 @@ Editor language workers are bundled locally, with no runtime CDN dependency.
 
 ```text
 Browser
-  React workspace <--> Monaco editor
+  React workspace <--> Monaco <--> Yjs text
          |
          +--> Download current text as main.ts
          |
          +--> GET /api/health (Vite proxy on 127.0.0.1:5173)
                           |
                 Express on 127.0.0.1:3001
+         |
+         +--> WebSocket /collaboration/main (Vite proxy)
+                          |
+                Yjs document + ws on the same backend
 ```
 
-Text exists in memory in one browser tab. There is no database,
-authentication, shared editing, execution, or automatic saving. Closing/reloading
-discards changes; a browser warning is requested for modified text but is not a
-durability guarantee. Download provides an explicit way to keep a copy.
+One Yjs document exists in backend memory, with a replica in each tab. There is no
+database, authentication, execution or permanent saving. Reloading a tab restores the
+document from the running backend; closing all tabs does not delete the server copy.
+If all in-memory copies disappear, edits are lost. Download keeps an explicit copy.
 
-The backend currently exposes only `GET /api/health`, returning
+The HTTP backend exposes `GET /api/health`, returning
 `{ "status": "ok", "service": "codesync-server" }` with caching disabled. Unknown
 routes return JSON 404 responses. Startup, shutdown and listener failures use JSON
 logs. Editor contents never go to this endpoint.
@@ -36,6 +40,43 @@ The frontend checks immediately, aborts requests after 2.5 seconds, and checks a
 network errors and timeouts show unavailable; a later valid response restores the
 connected label. Requests never overlap and unmount cancels pending work. This is
 periodic HTTP polling, not a persistent WebSocket connection or proof of saved edits.
+
+### Shared document flow
+
+The backend also accepts WebSocket upgrades at `/collaboration/main`. `ws` handles
+the connection; `y-protocols` and `lib0` handle the standard Yjs binary synchronization
+frames. `y-websocket` is the browser provider; `y-monaco` binds the document's `code`
+text to Monaco. The backend applies updates and broadcasts them to other clients.
+Client replicas merge concurrent changes; ordinary edits do not replace the whole file.
+
+The server supplies the initial template and clients begin empty and read-only until
+their initial sync completes. The immutable template update has a reserved stable Yjs
+client identity (2147483646), so surviving clients do not merge duplicate starter text
+after a server restart. This identity is only for constructing the seed; all live
+documents have their own random client IDs. If the template changes, version its seed
+identity. This is bootstrapping, not persistent storage or a server-recovery guarantee.
+
+BroadcastChannel is disabled, ensuring tab-to-tab synchronization uses the server.
+No awareness/cursor data is bound or forwarded yet. A Yjs UndoManager tracks local
+binding/reset origins, so keyboard undo does not erase another user's changes.
+Reset is a shared transaction and warns that it affects everyone.
+
+Provider status is separate from HTTP health. The browser retries connections and
+keeps edits in its current replica after an initial sync, but has no durable outbox.
+No edit is labeled permanently saved; synchronization state is not a save receipt.
+Closing an offline tab can discard changes. Retained browser state may repopulate a
+restarted server, but must not substitute for the later database/recovery design.
+
+The service accepts one fixed path, browser origins for the local frontend, 16 active
+connections and 64 KiB incoming frames. Slow-client buffers are bounded at broadcast;
+ping/pong heartbeats clean up dead connections. Protocol errors close the connection.
+These initial limits do not provide per-user quotas or production security. Keep it
+on loopback and use small documents. Shutdown terminates WebSockets and releases the doc.
+
+`packages/protocol/` exports shared constants as plain ES-module JavaScript with
+TypeScript declarations, so both browser and Node can consume them without another
+package build pipeline. Vite aliases y-monaco's legacy Monaco import to the current
+Monaco API export. Both refer to the same Monaco implementation.
 
 The two development processes run in separate terminals. Backend source runs with
 Node.js 24's built-in TypeScript support, which does not check types. `npm run build`

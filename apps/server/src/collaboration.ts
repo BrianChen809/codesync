@@ -1,0 +1,104 @@
+import type { IncomingMessage, Server } from 'node:http';
+import type { Duplex } from 'node:stream';
+import { WebSocket, WebSocketServer } from 'ws';
+import * as Y from 'yjs';
+import * as sync from 'y-protocols/sync';
+import * as encoding from 'lib0/encoding';
+import * as decoding from 'lib0/decoding';
+import { documentName, initialCode } from '@codesync/protocol';
+
+const messageSync = 0;
+const allowedOrigins = new Set(['http://127.0.0.1:5173', 'http://localhost:5173']);
+
+export function attachCollaboration(server: Server) {
+  const doc = new Y.Doc();
+  // Give the immutable starter update a stable identity across process restarts.
+  // Otherwise a reconnecting client would merge two independently inserted samples.
+  // Reserve this ID for this exact template; change it if the template changes.
+  const seed = new Y.Doc();
+  seed.clientID = 2147483646;
+  seed.getText('code').insert(0, initialCode);
+  Y.applyUpdate(doc, Y.encodeStateAsUpdate(seed));
+  seed.destroy();
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+  const alive = new Set<WebSocket>();
+
+  // Retain the document until the server stops, even with no connected browsers.
+  doc.on('update', (update: Uint8Array, origin: unknown) => {
+    const reply = encoding.createEncoder();
+    encoding.writeVarUint(reply, messageSync);
+    sync.writeUpdate(reply, update);
+    const payload = encoding.toUint8Array(reply);
+    for (const client of sockets.clients) {
+      if (client !== origin && client.readyState === WebSocket.OPEN) {
+        if (client.bufferedAmount > 1024 * 1024) client.close(1013, 'Client too slow');
+        else client.send(payload);
+      }
+    }
+  });
+
+  const upgrade = (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+    if (request.url?.split('?')[0] !== `/collaboration/${documentName}`) {
+      socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    if (request.headers.origin && !allowedOrigins.has(request.headers.origin)) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    if (sockets.clients.size >= 16) {
+      socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    sockets.handleUpgrade(request, socket, head, (client) => sockets.emit('connection', client));
+  };
+  server.on('upgrade', upgrade);
+
+  sockets.on('connection', (client: WebSocket) => {
+    alive.add(client);
+    client.on('pong', () => alive.add(client));
+    client.on('error', () => client.terminate());
+    client.on('close', () => alive.delete(client));
+    client.on('message', (data, binary) => {
+      if (!binary) {
+        client.close(1003, 'Binary messages required');
+        return;
+      }
+      try {
+        const decoder = decoding.createDecoder(new Uint8Array(data as Buffer));
+        const type = decoding.readVarUint(decoder);
+        // Presence is deferred. Ignore awareness messages from y-websocket.
+        if (type === 1 || type === 3) return;
+        if (type !== messageSync) throw new Error('Unsupported message');
+        const reply = encoding.createEncoder();
+        encoding.writeVarUint(reply, messageSync);
+        sync.readSyncMessage(decoder, reply, doc, client);
+        if (encoding.length(reply) > 1) client.send(encoding.toUint8Array(reply));
+      } catch {
+        client.close(1008, 'Invalid synchronization message');
+      }
+    });
+    const greeting = encoding.createEncoder();
+    encoding.writeVarUint(greeting, messageSync);
+    sync.writeSyncStep1(greeting, doc);
+    client.send(encoding.toUint8Array(greeting));
+  });
+
+  const heartbeat = setInterval(() => {
+    for (const client of sockets.clients) {
+      if (!alive.delete(client)) client.terminate();
+      else client.ping();
+    }
+  }, 30000);
+  heartbeat.unref();
+
+  return {
+    close() {
+      server.off('upgrade', upgrade);
+      clearInterval(heartbeat);
+      for (const client of sockets.clients) client.terminate();
+      sockets.close();
+      doc.destroy();
+    },
+  };
+}

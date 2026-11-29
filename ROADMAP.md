@@ -24,9 +24,11 @@ type checking, tests and build. CI must run remotely before claiming a green wor
 
 - [x] Part 1: add local Node/Express/TypeScript server, health endpoint, frontend
   proxy, connection status, timeout/retry behavior and automated tests.
-- [ ] Part 2: add Yjs and WebSocket synchronization for one shared document.
+- [x] Part 2: Yjs/WebSocket synchronization for one temporary shared document,
+  initial sync, shared reset, local-user undo, independent-browser convergence tests.
 - [ ] Part 3: add cursors/presence and document reconnection tests.
-- Authentication remains in milestone 3. Part 1 does not send or save editor text.
+- Authentication remains in milestone 3. Part 2 sends text updates but does not
+  save them permanently. Cursor tracking and full outage/reconnection testing remain.
 - Add Yjs binding and WebSocket synchronization for one temporary shared document.
 - Add cursors/presence, connection status and reconnect behavior.
 - Until authorization exists, bind services to localhost and use local testing only.
