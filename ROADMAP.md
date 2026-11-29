@@ -9,7 +9,7 @@ report verification, and provide Git commands at a sensible commit boundary.
 - [x] Choose local-first development with cloud hosting deferred.
 - [x] Record learning preferences and commit guidance in AGENTS.md.
 
-## 1. Local editor — current delivery
+## 1. Local editor — complete
 
 - [x] React/TypeScript workspace with one Monaco document.
 - [x] Highlighting and TypeScript suggestions using local editor workers.
@@ -22,7 +22,11 @@ type checking, tests and build. CI must run remotely before claiming a green wor
 
 ## 2. Single-server collaboration
 
-- Add Node/Express/TypeScript server and authenticated access later in milestone 3.
+- [x] Part 1: add local Node/Express/TypeScript server, health endpoint, frontend
+  proxy, connection status, timeout/retry behavior and automated tests.
+- [ ] Part 2: add Yjs and WebSocket synchronization for one shared document.
+- [ ] Part 3: add cursors/presence and document reconnection tests.
+- Authentication remains in milestone 3. Part 1 does not send or save editor text.
 - Add Yjs binding and WebSocket synchronization for one temporary shared document.
 - Add cursors/presence, connection status and reconnect behavior.
 - Until authorization exists, bind services to localhost and use local testing only.

@@ -1,8 +1,8 @@
 # Architecture
 
-## Current: milestone 1
+## Current: milestone 2, part 1 — local backend connection
 
-Only the frontend exists. Vite serves the application locally. React displays the
+Vite serves the frontend locally. React displays the
 workspace and manages its current text; Monaco handles editing and suggestions.
 Editor language workers are bundled locally, with no runtime CDN dependency.
 
@@ -11,12 +11,36 @@ Browser
   React workspace <--> Monaco editor
          |
          +--> Download current text as main.ts
+         |
+         +--> GET /api/health (Vite proxy on 127.0.0.1:5173)
+                          |
+                Express on 127.0.0.1:3001
 ```
 
-Text exists in memory in one browser tab. There is no backend, database,
+Text exists in memory in one browser tab. There is no database,
 authentication, shared editing, execution, or automatic saving. Closing/reloading
 discards changes; a browser warning is requested for modified text but is not a
 durability guarantee. Download provides an explicit way to keep a copy.
+
+The backend currently exposes only `GET /api/health`, returning
+`{ "status": "ok", "service": "codesync-server" }` with caching disabled. Unknown
+routes return JSON 404 responses. Startup, shutdown and listener failures use JSON
+logs. Editor contents never go to this endpoint.
+
+During development, Vite forwards `/api` requests to Express. This is a development
+proxy, not the future deployment/load-balancing configuration. The browser uses a
+relative URL so it does not need to know the backend address or use permissive CORS.
+
+The frontend checks immediately, aborts requests after 2.5 seconds, and checks again
+3 seconds after each request completes. Failed HTTP responses, invalid payloads,
+network errors and timeouts show unavailable; a later valid response restores the
+connected label. Requests never overlap and unmount cancels pending work. This is
+periodic HTTP polling, not a persistent WebSocket connection or proof of saved edits.
+
+The two development processes run in separate terminals. Backend source runs with
+Node.js 24's built-in TypeScript support, which does not check types. `npm run build`
+checks types and generates JavaScript for both workspaces. Both services listen on
+loopback only. These services have no authentication and must remain local.
 
 ## Target architecture (planned, not implemented)
 

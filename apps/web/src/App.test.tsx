@@ -2,6 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { App } from './App';
 import { initialCode } from './editor/sample';
 
+jest.mock('./backend/useBackendStatus', () => ({ useBackendStatus: () => 'connected' }));
+
 // Test workspace behavior here; Playwright exercises the real Monaco editor.
 jest.mock('./editor/CodeEditor', () => ({
   CodeEditor: ({ initialValue, onChange }: {

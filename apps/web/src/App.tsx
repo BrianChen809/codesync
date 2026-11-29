@@ -1,8 +1,15 @@
 import { useEffect, useState } from 'react';
 import { CodeEditor } from './editor/CodeEditor';
 import { fileName, initialCode } from './editor/sample';
+import { useBackendStatus } from './backend/useBackendStatus';
 
 export function App() {
+  const backendStatus = useBackendStatus();
+  const connectionLabel = {
+    checking: 'Checking backend...',
+    connected: 'Backend connected',
+    unavailable: 'Backend unavailable · retrying',
+  }[backendStatus];
   const [code, setCode] = useState(initialCode);
   const [editorVersion, setEditorVersion] = useState(0);
   const edited = code !== initialCode;
@@ -52,7 +59,7 @@ export function App() {
         <div className="sidebar-note">
           <span className="eyebrow">YOUR WORKSPACE STARTS HERE</span>
           <p>One file. A place to build.</p>
-          <span>Shared editing is the next milestone.</span>
+          <span>Shared editing is coming next.</span>
         </div>
       </aside>
 
@@ -69,14 +76,16 @@ export function App() {
           <CodeEditor key={editorVersion} initialValue={initialCode} onChange={setCode} />
         </section>
         <section className="session-panel" aria-labelledby="session-heading">
-          <div className="panel-heading"><h2 id="session-heading">Workspace notes</h2><span>MILESTONE 01</span></div>
+          <div className="panel-heading"><h2 id="session-heading">Workspace notes</h2><span>MILESTONE 02 · CONNECTION</span></div>
           <p>Edit TypeScript with syntax highlighting and suggestions. Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> to open suggestions.</p>
           <p className="muted">Changes stay in this tab until you close or reload it. Download a copy to keep your work. Code execution is not available yet.</p>
         </section>
       </main>
 
       <footer className="statusbar">
-        <span className="session-status"><span className="status-dot" aria-hidden="true" />Browser only</span>
+        <span className="session-status" data-connection={backendStatus} aria-live="polite">
+          <span className="status-dot" aria-hidden="true" />{connectionLabel}
+        </span>
         <span role="status">{edited ? 'Edited in this tab · not saved' : 'Sample loaded · not saved'}</span>
         <span className="language-status">TypeScript <span>UTF-8</span></span>
       </footer>

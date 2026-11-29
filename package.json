@@ -10,8 +10,9 @@
   },
   "scripts": {
     "dev": "npm run dev --workspace @codesync/web",
-    "build": "npm run typecheck && npm run build --workspace @codesync/web",
-    "typecheck": "tsc --noEmit && npm run typecheck --workspace @codesync/web",
+    "dev:server": "npm run dev --workspace @codesync/server",
+    "build": "npm run typecheck && npm run build --workspaces --if-present",
+    "typecheck": "tsc --noEmit && npm run typecheck --workspaces --if-present",
     "test": "jest --runInBand",
     "test:e2e": "playwright test"
   },
@@ -23,6 +24,7 @@
     "@playwright/test": "^1.65.1",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
+    "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",

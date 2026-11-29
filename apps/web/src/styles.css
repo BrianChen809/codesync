@@ -49,6 +49,9 @@ kbd { font: .75rem Consolas, monospace; border: 1px solid #485263; border-radius
 .statusbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 24px; padding: 0 18px; background: #1c2d2a; color: #b8d8ce; font-size: .75rem; }
 .session-status { display: flex; align-items: center; gap: 8px; }
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #71e8cc; }
+.session-status[data-connection="checking"] .status-dot { background: #e9cb79; }
+.session-status[data-connection="unavailable"] .status-dot { background: #ee9d9d; }
+@media (max-width: 520px) { .statusbar { flex-wrap: wrap; } }
 .language-status { margin-left: auto; display: flex; gap: 20px; }
 .skip-link { position: fixed; top: -100px; left: 12px; z-index: 100; padding: 12px; background: #71e8cc; color: #10251f; }
 .skip-link:focus { top: 10px; }

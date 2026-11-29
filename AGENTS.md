@@ -53,18 +53,29 @@ do not generate the whole system at once.
 
 ## Current milestone and commands
 
-Milestone 1: browser-local, single-file Monaco editor. No backend or persistence.
+Milestone 2, part 1: local frontend/backend connection. Single-file Monaco editor
+with an Express health endpoint and browser status polling. Shared editing and
+persistence are not implemented yet.
 Use Node.js 24 and npm workspaces. Run commands from the repository root:
 
 ```powershell
 npm ci
 npm run dev
+npm run dev:server
 npm test
 npm run build
 npx playwright install chromium
 npm run test:e2e
 ```
 
-Build includes TypeScript checking. Jest tests workspace behavior with a substitute
-editor; Playwright tests real Monaco in desktop and mobile Chromium. Do not treat
-the substitute editor tests as proof that Monaco or its workers work.
+Run the frontend and backend dev commands in separate terminals. Both bind to
+127.0.0.1 (frontend 5173, backend 3001). On Windows, use npm.cmd/npx.cmd if PowerShell
+blocks npm.ps1; do not change system execution policy just to run project commands.
+
+Build includes TypeScript checking and builds both workspaces. Node.js 24 runs the
+backend TypeScript directly during development, with type checking done separately.
+Jest tests workspace behavior with a substitute editor, backend connection recovery
+with simulated requests, and the Express API over real local HTTP. Playwright starts
+both services and tests real Monaco, the proxy/API path and simulated transport
+failure in desktop and mobile Chromium. It does not prove document synchronization
+or real process-failure recovery. No WebSockets or Yjs have been added yet.
