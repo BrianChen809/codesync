@@ -8,7 +8,9 @@ import * as decoding from 'lib0/decoding';
 import { documentName, initialCode } from '@codesync/protocol';
 
 const messageSync = 0;
-const allowedOrigins = new Set(['http://127.0.0.1:5173', 'http://localhost:5173']);
+const allowedOrigins = new Set(process.env.FRONTEND_ORIGIN
+  ? [process.env.FRONTEND_ORIGIN]
+  : ['http://127.0.0.1:5173', 'http://localhost:5173']);
 
 export function attachCollaboration(server: Server) {
   const doc = new Y.Doc();

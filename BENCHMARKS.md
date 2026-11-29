@@ -7,6 +7,8 @@ capacity. The health endpoint's browser poll interval (3 seconds
 after a request completes) and request timeout (2.5 seconds) are configuration values,
 not measured recovery or collaboration latency. Simulated connection-failure tests
 are functional checks, not server-failure benchmarks.
+The Windows line-ending/reload regression is a correctness check, not a latency
+measurement. Browser-test ports 5174/3002 are separate from the development session.
 
 ## Planned methodology
 

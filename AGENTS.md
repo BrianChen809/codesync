@@ -85,3 +85,11 @@ the product actually exercise the server. Use one shared template in packages/pr
 Version the reserved seed identity in collaboration.ts if changing the template.
 Never seed each browser independently. Keep initial loading read-only and never
 remount a new document to implement reset; reset is a transaction for all clients.
+
+Force Monaco's model to LF before attaching y-monaco. Yjs text and editor offsets
+must count the same characters; Windows CRLF defaults otherwise shift middle-of-file
+edits. Regression tests must edit inside a later line and verify exact text after
+reloading each browser, not only test inserts at file boundaries.
+
+Browser tests own isolated frontend/backend ports 5174/3002 and must not reuse
+development sessions on 5173/3001: resets in tests affect the whole shared room.

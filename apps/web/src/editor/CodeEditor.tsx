@@ -48,6 +48,9 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
     const doc = new Y.Doc();
     const text = doc.getText('code');
     const model = monaco.editor.createModel('', 'typescript');
+    // Yjs stores LF text. Monaco defaults to CRLF on Windows, which would count
+    // an extra character per line and send edits at the wrong shared offset.
+    model.setEOL(monaco.editor.EndOfLineSequence.LF);
     const editor = monaco.editor.create(container.current, {
       model,
       theme: 'vs-dark',

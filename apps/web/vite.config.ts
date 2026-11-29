@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const backend = process.env.CODESYNC_BACKEND_URL ?? 'http://127.0.0.1:3001';
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -11,8 +13,8 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      '/api': 'http://127.0.0.1:3001',
-      '/collaboration': { target: 'ws://127.0.0.1:3001', ws: true },
+      '/api': backend,
+      '/collaboration': { target: backend, ws: true },
     },
   },
   worker: { format: 'es' },

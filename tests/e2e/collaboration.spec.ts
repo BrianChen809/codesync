@@ -67,3 +67,37 @@ test('independent browsers merge edits, share reset and retain text after reload
     await otherContext.close();
   }
 });
+
+test('middle-of-file edits stay inside the name string after either browser reloads', async ({ page, browser }) => {
+  const otherContext = await browser.newContext();
+  const other = await otherContext.newPage();
+  try {
+    await ready(page);
+    if (await page.getByRole('button', { name: 'Reset sample' }).isEnabled()) {
+      page.once('dialog', (dialog) => dialog.accept());
+      await page.getByRole('button', { name: 'Reset sample' }).click();
+    }
+    await ready(other);
+    const editor = page.getByRole('textbox', { name: 'Code editor for main.ts' });
+    await editor.focus();
+    await page.keyboard.press('ControlOrMeta+Home');
+    for (let line = 1; line < 14; line++) await page.keyboard.press('ArrowDown');
+    // From the end of "  name: 'world',", move before the closing quote/comma.
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.insertText(', hello and goodbye');
+
+    const expected = initialCode.replace("name: 'world',", "name: 'world, hello and goodbye',");
+    expect(await downloadText(page)).toBe(expected);
+    await expect.poll(() => downloadText(other)).toBe(expected);
+    for (const tab of [page, other]) {
+      tab.once('dialog', (dialog) => dialog.accept());
+      await tab.reload();
+      await expect(tab.getByText('Shared session connected', { exact: true })).toBeVisible();
+      expect(await downloadText(tab)).toBe(expected);
+    }
+  } finally {
+    await otherContext.close();
+  }
+});

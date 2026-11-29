@@ -92,10 +92,13 @@ npm run test:e2e
   verifies a downloaded file and resets the sample. It also tests the real API via
   Vite's proxy and simulates an HTTP request outage followed by recovery. Independent
   browser contexts verify shared edits, user-specific undo, reset and reload.
-- Playwright starts both services automatically if they are not already running.
+- Playwright starts its own services on 5174/3002 and refuses to reuse existing
+  servers. This prevents shared resets in tests from changing your development document.
+- A reload regression edits inside the `name` string and compares the exact contents
+  of both browsers before and after reloading each one, including on Windows.
 - GitHub Actions runs these checks on pushes and pull requests. It does not deploy.
 
-Verified locally on Windows with Node.js 24: 12 Jest tests, 8 Playwright checks
+Verified locally on Windows with Node.js 24: 12 Jest tests, 10 Playwright checks
 (desktop/mobile Chromium), TypeScript checks and both production builds passed.
 The GitHub Actions workflow has not yet been run remotely. In a restricted Windows
 execution environment, Playwright may require permission to terminate its own

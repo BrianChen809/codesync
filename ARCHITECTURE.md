@@ -49,6 +49,12 @@ frames. `y-websocket` is the browser provider; `y-monaco` binds the document's `
 text to Monaco. The backend applies updates and broadcasts them to other clients.
 Client replicas merge concurrent changes; ordinary edits do not replace the whole file.
 
+Monaco's model is explicitly set to LF line endings before binding. On Windows,
+its default CRLF line endings otherwise make offsets differ from the LF shared
+text by one character per preceding line. A local edit may appear correct in
+Monaco while being recorded at a different shared position, exposed by reload.
+Regression coverage checks an exact edit inside `name` and reloads both sessions.
+
 The server supplies the initial template and clients begin empty and read-only until
 their initial sync completes. The immutable template update has a reserved stable Yjs
 client identity (2147483646), so surviving clients do not merge duplicate starter text
@@ -82,6 +88,10 @@ The two development processes run in separate terminals. Backend source runs wit
 Node.js 24's built-in TypeScript support, which does not check types. `npm run build`
 checks types and generates JavaScript for both workspaces. Both services listen on
 loopback only. These services have no authentication and must remain local.
+
+Browser tests start their own servers on 5174/3002, never reusing a development
+session or its document. The test configuration sets `PORT`, `FRONTEND_ORIGIN`,
+and `CODESYNC_BACKEND_URL`; default developer commands still use 5173/3001.
 
 ## Target architecture (planned, not implemented)
 

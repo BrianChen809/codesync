@@ -9,7 +9,7 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter: 'list',
-  use: { baseURL: 'http://127.0.0.1:5173', trace: 'retain-on-failure' },
+  use: { baseURL: 'http://127.0.0.1:5174', trace: 'retain-on-failure' },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'mobile-chromium', use: { ...devices['Pixel 7'], defaultBrowserType: 'chromium' } },
@@ -17,13 +17,15 @@ export default defineConfig({
   webServer: [
     {
       command: 'node apps/server/src/index.ts',
-      url: 'http://127.0.0.1:3001/api/health',
-      reuseExistingServer: !process.env.CI,
+      url: 'http://127.0.0.1:3002/api/health',
+      env: { PORT: '3002', FRONTEND_ORIGIN: 'http://127.0.0.1:5174' },
+      reuseExistingServer: false,
     },
     {
-      command: 'npm run dev',
-      url: 'http://127.0.0.1:5173',
-      reuseExistingServer: !process.env.CI,
+      command: 'npm run dev --workspace @codesync/web -- --port 5174',
+      url: 'http://127.0.0.1:5174',
+      env: { CODESYNC_BACKEND_URL: 'http://127.0.0.1:3002' },
+      reuseExistingServer: false,
     },
   ],
 });
