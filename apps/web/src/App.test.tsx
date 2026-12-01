@@ -29,7 +29,7 @@ afterEach(() => jest.restoreAllMocks());
 test('reports unsaved edits and restores the sample only after confirmation', () => {
   const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
   render(<App />);
-  const editor = screen.getByRole('textbox');
+  const editor = screen.getByRole('textbox', { name: 'Test editor' });
   const reset = screen.getByRole('button', { name: 'Reset sample' });
   expect(reset).toBeDisabled();
 
@@ -40,7 +40,7 @@ test('reports unsaved edits and restores the sample only after confirmation', ()
 
   confirm.mockReturnValue(true);
   fireEvent.click(reset);
-  expect(screen.getByRole('textbox')).toHaveValue(initialCode);
+  expect(screen.getByRole('textbox', { name: 'Test editor' })).toHaveValue(initialCode);
   expect(reset).toBeDisabled();
 });
 
@@ -50,7 +50,7 @@ test('warns before leaving only while the sample has been changed', () => {
   window.dispatchEvent(unchanged);
   expect(unchanged.defaultPrevented).toBe(false);
 
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: '// changed' } });
+  fireEvent.change(screen.getByRole('textbox', { name: 'Test editor' }), { target: { value: '// changed' } });
   const changed = new Event('beforeunload', { cancelable: true });
   window.dispatchEvent(changed);
   expect(changed.defaultPrevented).toBe(true);

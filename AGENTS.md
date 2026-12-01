@@ -53,9 +53,10 @@ do not generate the whole system at once.
 
 ## Current milestone and commands
 
-Milestone 2, part 2: one temporary Yjs shared document through a Node WebSocket
+Milestone 2, part 3: one temporary Yjs shared document plus Awareness-backed names,
+colors, cursors, selections and connected-user roster through a Node WebSocket
 service, y-websocket and y-monaco. HTTP health polling remains separate. No database,
-accounts, durable saves or live cursor tracking yet.
+accounts or durable saves yet. Profiles are unverified tab-local labels.
 Use Node.js 24 and npm workspaces. Run commands from the repository root:
 
 ```powershell
@@ -93,3 +94,11 @@ reloading each browser, not only test inserts at file boundaries.
 
 Browser tests own isolated frontend/backend ports 5174/3002 and must not reuse
 development sessions on 5173/3001: resets in tests affect the whole shared room.
+
+Keep Awareness separate from document content and persistence. Pass the provider's
+awareness instance to the Monaco binding, publish profile changes without remounting
+the document, validate profiles/colors and clear presence on socket close/expiry.
+Store labels in sessionStorage with a fallback; do not equate a name with identity.
+Server presence ownership is one client ID per socket, not an authorization system.
+Browser tests cover a simulated WebSocket interruption, offline edit merging and
+presence recovery; do not claim full process-crash recovery from those tests.

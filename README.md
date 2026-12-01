@@ -3,7 +3,8 @@
 A collaborative code editor built one working milestone at a time. The long-term
 goal is shared editing, persistent workspaces, distributed synchronization and
 isolated code execution. **Currently implemented: a local, single-file editor with
-real-time shared text through one backend. Storage is temporary and in memory.**
+real-time shared text, live cursors/selections and user presence through one backend.
+Storage is temporary and in memory.**
 
 ## Run locally
 
@@ -48,6 +49,14 @@ or use the already-running matching service. Do not expose this prototype public
 5. Closing/reloading one tab recovers the current document from the running server.
 6. The HTTP health label (**Backend connected**) and WebSocket session label are
    separate: a healthy HTTP endpoint does not prove the editor is synchronized.
+7. Enter a different **Display name** and **Cursor color** in each tab, then click
+   **Update profile**. Both names appear in **People in this session**.
+8. Move the caret or select text in one editor. The other shows its colored cursor,
+   name label and selection. Close a tab and its presence disappears.
+
+Names/colors are remembered only for the lifetime of that browser tab using
+sessionStorage. They are self-selected labels, not verified accounts, and names
+can be duplicated. A disconnected tab shows no connected-user roster until it rejoins.
 
 You can also open **http://127.0.0.1:3001/api/health** to see the backend's JSON
 response. This endpoint only reports that the server is running.
@@ -58,7 +67,7 @@ disconnected tabs can keep editing and retry their connection, but closing such 
 can lose unsent changes. There is no durable save acknowledgment or database.
 If all replicas are gone, the edits are gone. The app requests a browser warning for
 modified text, but browsers may suppress it. Download a copy before stopping services.
-There is no authentication, multi-file management, live cursor tracking or code execution yet.
+There is no authentication, multi-file management or code execution yet.
 
 ## How this part works
 
@@ -72,6 +81,13 @@ Express still handles HTTP requests such as `/api/health`; `ws` handles WebSocke
 connections on that same HTTP server. `y-protocols` implements Yjs's synchronization
 protocol. The starter text is defined once in `packages/protocol/` and seeded by the
 server. No user code is executed by the application.
+
+Yjs Awareness carries temporary user/selection state through the same WebSocket.
+It stays separate from document text and is not written into the document or a
+database. `y-monaco` handles relative cursor positions; CSS colors and labels the
+decorations, while React renders profile controls and the roster. The server removes
+a socket's presence on close; ping/pong heartbeats detect connections that disappear
+without closing. The browser provider reconnects and merges queued document edits.
 
 ## Verify
 
@@ -87,6 +103,8 @@ npm run test:e2e
 - Backend integration tests exercise HTTP, concurrent edits over real WebSockets,
   late joiners, retaining text with zero clients, seed identity after server-state
   recreation, malformed frames and origin rejection.
+  Presence tests cover late joiners, renaming, removal on close, silent connections,
+  invalid profile rejection and blocking another socket's presence overwrite.
 - The build includes TypeScript checking and builds both frontend and backend.
 - Playwright opens real Chromium in desktop and mobile sizes, edits Monaco,
   verifies a downloaded file and resets the sample. It also tests the real API via
@@ -96,9 +114,12 @@ npm run test:e2e
   servers. This prevents shared resets in tests from changing your development document.
 - A reload regression edits inside the `name` string and compares the exact contents
   of both browsers before and after reloading each one, including on Windows.
+- Presence browser tests verify names, colors, moving cursors, selections, departure,
+  simulated WebSocket interruption/reconnection, queued concurrent edits and profile
+  retention after reload. These are not backend-process crash tests.
 - GitHub Actions runs these checks on pushes and pull requests. It does not deploy.
 
-Verified locally on Windows with Node.js 24: 12 Jest tests, 10 Playwright checks
+Verified locally on Windows with Node.js 24: 18 Jest tests, 14 Playwright checks
 (desktop/mobile Chromium), TypeScript checks and both production builds passed.
 The GitHub Actions workflow has not yet been run remotely. In a restricted Windows
 execution environment, Playwright may require permission to terminate its own
@@ -114,7 +135,12 @@ accepts at most 16 WebSocket connections and 64 KiB per incoming message; large
 pastes or long-running documents may exceed these limits and disconnect. No total
 document quota, per-user rate limits or production abuse protection exists yet.
 Keep experiments small. Initial sync and an open connection are not durability guarantees.
-Live cursors and full process-failure/reconnection testing are a later part.
+Full backend-process failure/recovery testing and durable storage remain future work.
+Presence is best-effort: a clean disconnect is removed when its close is observed;
+an unresponsive connection requires heartbeat/awareness expiry (tens of seconds).
+The normal heartbeat interval is 30 seconds; this is configuration, not a recovery SLA.
+Cursor traffic currently uses the standard awareness provider without additional
+application throttling; load testing and optimization remain later milestones.
 
 Monaco makes the initial browser bundle large; optimization will follow measurement.
 The initial online dependency audit reported 2 low-severity advisories through
@@ -130,7 +156,7 @@ online advisory check.
 ```text
 apps/web/             React interface and Monaco editor
 apps/server/          Express API, in-memory Yjs/WebSocket service and integration tests
-packages/protocol/    Shared starter text and document name
+packages/protocol/    Shared starter text, document name and profile/color validation
 tests/                Test setup and real-browser smoke tests
 .github/workflows/    Continuous integration checks
 ```

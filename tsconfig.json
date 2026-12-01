@@ -1,5 +1,5 @@
 {
   "extends": "./apps/web/tsconfig.json",
-  "compilerOptions": { "types": ["node", "jest"] },
+  "compilerOptions": { "types": ["node", "jest"], "allowImportingTsExtensions": true },
   "include": ["playwright.config.ts", "tests/e2e/**/*.ts", "apps/server/tests/**/*.ts"]
 }

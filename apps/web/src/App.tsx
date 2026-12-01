@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { CodeEditor, type CodeEditorHandle, type SharingState } from './editor/CodeEditor';
 import { fileName, initialCode } from './editor/sample';
 import { useBackendStatus } from './backend/useBackendStatus';
+import { PresencePanel } from './components/PresencePanel';
+import { createSessionProfile, rememberProfile, type Participant } from './editor/presence';
+import type { UserProfile } from '@codesync/protocol';
 
 export function App() {
   const backendStatus = useBackendStatus();
@@ -11,6 +14,9 @@ export function App() {
     unavailable: 'Backend unavailable · retrying',
   }[backendStatus];
   const [code, setCode] = useState(initialCode);
+  const [profile, setProfile] = useState(createSessionProfile);
+  const [participants, setParticipants] = useState<Participant[]>([]);
+  function updateProfile(value: UserProfile) { rememberProfile(value); setProfile(value); }
   const editor = useRef<CodeEditorHandle>(null);
   const [sharing, setSharing] = useState<SharingState>({ status: 'connecting', ready: false });
   const sharingLabel = {
@@ -78,11 +84,12 @@ export function App() {
           </div>
         </div>
         <div className="breadcrumbs">Getting started <span aria-hidden="true">/</span> <span>{fileName}</span></div>
+        <PresencePanel profile={profile} participants={participants} connected={sharing.status === 'connected'} onProfileChange={updateProfile} />
         <section className="editor-surface" aria-label="TypeScript editor">
-          <CodeEditor ref={editor} onChange={setCode} onSharingChange={setSharing} />
+          <CodeEditor ref={editor} profile={profile} onChange={setCode} onSharingChange={setSharing} onParticipantsChange={setParticipants} />
         </section>
         <section className="session-panel" aria-labelledby="session-heading">
-          <div className="panel-heading"><h2 id="session-heading">Workspace notes</h2><span>MILESTONE 02 · SHARED EDITING</span></div>
+          <div className="panel-heading"><h2 id="session-heading">Workspace notes</h2><span>MILESTONE 02 · LIVE PRESENCE</span></div>
           <p>Edit TypeScript with syntax highlighting and suggestions. Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> to open suggestions.</p>
           <p className="muted">Open this page in two tabs to edit together. The server keeps this document in memory, not a database. Download a copy to keep your work. Reset affects everyone. Code execution is not available yet.</p>
         </section>

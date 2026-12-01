@@ -10,6 +10,12 @@ are functional checks, not server-failure benchmarks.
 The Windows line-ending/reload regression is a correctness check, not a latency
 measurement. Browser-test ports 5174/3002 are separate from the development session.
 
+Presence now has functional tests for cursor/selection propagation, join/leave,
+renaming, heartbeat cleanup and WebSocket reconnection with queued edits. No presence
+latency or capacity benchmark has been run. The 30-second heartbeat interval is a
+configured timer; tests shorten it to verify silent-client cleanup, not to claim
+production recovery speed. Browser network interruption is not a backend crash test.
+
 ## Planned methodology
 
 Record hardware, OS, container limits, software versions, network conditions, commit,

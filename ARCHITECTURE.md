@@ -1,6 +1,6 @@
 # Architecture
 
-## Current: milestone 2, part 2 — shared editing
+## Current: milestone 2, part 3 — live presence and reconnection
 
 Vite serves the frontend locally. React displays the
 workspace and manages its current text; Monaco handles editing and suggestions.
@@ -8,7 +8,7 @@ Editor language workers are bundled locally, with no runtime CDN dependency.
 
 ```text
 Browser
-  React workspace <--> Monaco <--> Yjs text
+  React workspace <--> Monaco <--> Yjs text + temporary Awareness
          |
          +--> Download current text as main.ts
          |
@@ -63,9 +63,48 @@ documents have their own random client IDs. If the template changes, version its
 identity. This is bootstrapping, not persistent storage or a server-recovery guarantee.
 
 BroadcastChannel is disabled, ensuring tab-to-tab synchronization uses the server.
-No awareness/cursor data is bound or forwarded yet. A Yjs UndoManager tracks local
+A Yjs UndoManager tracks local
 binding/reset origins, so keyboard undo does not erase another user's changes.
 Reset is a shared transaction and warns that it affects everyone.
+
+### Presence and live cursors
+
+`y-protocols/awareness` stores temporary user and selection state separately from
+document contents. The server has no local presence state of its own. Each browser
+publishes its chosen name/color and Yjs-relative selection anchors; y-monaco binds
+the awareness instance to the editor to draw remote cursors/selections. Dynamic
+CSS uses validated palette colors, numeric client IDs and quoted text labels.
+React displays an accessible roster and a profile form on both desktop and mobile.
+Roster/style updates are cached by participant metadata, so cursor-only movement
+does not rerender the React roster or replace its color/label stylesheet.
+
+Profiles have trimmed names of 1–24 UTF-16 units with control characters rejected,
+and colors from a fixed palette. The profile is stored in sessionStorage (with an
+in-memory fallback) so reloading a tab keeps its label. A session's Yjs client ID
+still changes on a fresh page load. Names may duplicate; these are not accounts.
+
+Awareness frames are bounded/validated. A connection can own one presence ID and
+cannot overwrite/remove another connected socket's presence. Echoed remote records
+from the provider are ignored. Unknown extra user data is discarded, selection
+shapes are checked, and oversized/invalid records close the connection. This is
+input validation, not authentication or complete abuse protection.
+
+New connections receive the current awareness snapshot; subsequent updates are
+broadcast, including to the origin so a lone provider receives its heartbeats.
+Socket close removes owned presence and broadcasts the removal. The existing
+ping/pong timer terminates silent sockets, while Awareness also expires stale state.
+These timers provide best-effort cleanup, not an immediate presence guarantee.
+
+The browser clears the roster while disconnected and republishes its profile on
+reconnection, advancing its awareness clock. This lets a returning user appear again
+after server-side removal. Existing Yjs synchronization merges edits queued in the
+offline tab with edits from still-connected users. Browser tests interrupt a real
+WebSocket through Playwright, restore it, compare full texts and reload the returning
+tab. They do not establish recovery from a backend process crash or loss of all replicas.
+
+Cleanup releases awareness listeners, provider, binding, editor/model and dynamic
+styles. Profile changes publish metadata without remounting the editor/document.
+Cursor updates are not application-throttled yet; measure their load before optimizing.
 
 Provider status is separate from HTTP health. The browser retries connections and
 keeps edits in its current replica after an initial sync, but has no durable outbox.

@@ -2,7 +2,8 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import * as Y from 'yjs';
 import { WebsocketProvider } from 'y-websocket';
 import { MonacoBinding } from 'y-monaco';
-import { documentName, initialCode } from '@codesync/protocol';
+import { documentName, initialCode, type UserProfile } from '@codesync/protocol';
+import { cursorStyles, getParticipants, type Participant } from './presence';
 import * as monaco from 'monaco-editor/editor';
 import 'monaco-editor/features/register.all';
 import 'monaco-editor/languages/definitions/typescript/register';
@@ -27,20 +28,28 @@ export interface SharingState {
 export interface CodeEditorHandle { resetSample: () => void }
 
 interface CodeEditorProps {
+  profile: UserProfile;
   onChange: (value: string) => void;
   onSharingChange: (state: SharingState) => void;
+  onParticipantsChange: (participants: Participant[]) => void;
 }
 
 export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEditor(
-  { onChange, onSharingChange }, ref,
+  { profile, onChange, onSharingChange, onParticipantsChange }, ref,
 ) {
   const container = useRef<HTMLDivElement>(null);
   const changeHandler = useRef(onChange);
   const sharingHandler = useRef(onSharingChange);
   const reset = useRef(() => {});
+  const profileRef = useRef(profile);
+  const participantsHandler = useRef(onParticipantsChange);
+  const publishProfile = useRef<((value: UserProfile) => void) | null>(null);
+  profileRef.current = profile;
+  participantsHandler.current = onParticipantsChange;
   changeHandler.current = onChange;
   sharingHandler.current = onSharingChange;
   useImperativeHandle(ref, () => ({ resetSample: () => reset.current() }), []);
+  useEffect(() => { publishProfile.current?.(profile); }, [profile]);
 
   useEffect(() => {
     if (!container.current) return;
@@ -66,7 +75,32 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
       tabSize: 2,
       ariaLabel: 'Code editor for main.ts',
     });
-    const binding = new MonacoBinding(text, model, new Set([editor]));
+    let ready = false;
+    let active = true;
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const provider = new WebsocketProvider(
+      `${protocol}//${window.location.host}/collaboration`, documentName, doc,
+      { connect: false, disableBc: true, maxBackoffTime: 3000 },
+    );
+    publishProfile.current = (value) => provider.awareness.setLocalStateField('user', value);
+    publishProfile.current(profileRef.current);
+    const binding = new MonacoBinding(text, model, new Set([editor]), provider.awareness);
+    const style = document.createElement('style');
+    document.head.append(style);
+    let previousStyles = '';
+    let previousRoster = '';
+    const updateParticipants = () => {
+      if (!active) return;
+      const participants = getParticipants(provider.awareness);
+      const styles = cursorStyles(participants);
+      if (styles !== previousStyles) { style.textContent = styles; previousStyles = styles; }
+      const visible = provider.wsconnected && provider.synced ? participants : [];
+      const roster = JSON.stringify(visible);
+      // Cursor movement belongs to Monaco; only membership/profile changes need
+      // a React roster update or replacement stylesheet.
+      if (roster !== previousRoster) { participantsHandler.current(visible); previousRoster = roster; }
+    };
+    provider.awareness.on('change', updateParticipants);
     const resetOrigin = {};
     const undo = new Y.UndoManager(text, { trackedOrigins: new Set([binding, resetOrigin]) });
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyZ, () => undo.undo());
@@ -75,15 +109,11 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
     const notifyText = () => changeHandler.current(text.toString());
     text.observe(notifyText);
 
-    let ready = false;
-    let active = true;
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const provider = new WebsocketProvider(
-      `${protocol}//${window.location.host}/collaboration`, documentName, doc,
-      { connect: false, disableBc: true, maxBackoffTime: 3000 },
-    );
     provider.on('status', ({ status }) => {
-      if (active) sharingHandler.current({ status: status === 'connected' ? 'syncing' : status, ready });
+      if (!active) return;
+      if (status === 'connected') publishProfile.current?.(profileRef.current);
+      sharingHandler.current({ status: status === 'connected' ? 'syncing' : status, ready });
+      updateParticipants();
     });
     provider.on('sync', (synced) => {
       if (!active) return;
@@ -95,6 +125,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
       sharingHandler.current({
         status: synced ? 'connected' : provider.wsconnected ? 'syncing' : 'disconnected', ready,
       });
+      updateParticipants();
     });
     reset.current = () => {
       if (!ready) return;
@@ -112,6 +143,8 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
     return () => {
       active = false;
       reset.current = () => {};
+      publishProfile.current = null;
+      provider.awareness.off('change', updateParticipants);
       provider.destroy();
       provider.awareness.destroy();
       text.unobserve(notifyText);
@@ -120,6 +153,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
       editor.dispose();
       model.dispose();
       doc.destroy();
+      style.remove();
     };
   }, []);
 

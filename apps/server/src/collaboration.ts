@@ -6,13 +6,14 @@ import * as sync from 'y-protocols/sync';
 import * as encoding from 'lib0/encoding';
 import * as decoding from 'lib0/decoding';
 import { documentName, initialCode } from '@codesync/protocol';
+import { createPresence } from './presence.ts';
 
 const messageSync = 0;
 const allowedOrigins = new Set(process.env.FRONTEND_ORIGIN
   ? [process.env.FRONTEND_ORIGIN]
   : ['http://127.0.0.1:5173', 'http://localhost:5173']);
 
-export function attachCollaboration(server: Server) {
+export function attachCollaboration(server: Server, { heartbeatIntervalMs = 30000 } = {}) {
   const doc = new Y.Doc();
   // Give the immutable starter update a stable identity across process restarts.
   // Otherwise a reconnecting client would merge two independently inserted samples.
@@ -23,6 +24,7 @@ export function attachCollaboration(server: Server) {
   Y.applyUpdate(doc, Y.encodeStateAsUpdate(seed));
   seed.destroy();
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+  const presence = createPresence(doc, sockets);
   const alive = new Set<WebSocket>();
 
   // Retain the document until the server stops, even with no connected browsers.
@@ -60,7 +62,7 @@ export function attachCollaboration(server: Server) {
     alive.add(client);
     client.on('pong', () => alive.add(client));
     client.on('error', () => client.terminate());
-    client.on('close', () => alive.delete(client));
+    client.on('close', () => { alive.delete(client); presence.remove(client); });
     client.on('message', (data, binary) => {
       if (!binary) {
         client.close(1003, 'Binary messages required');
@@ -69,8 +71,8 @@ export function attachCollaboration(server: Server) {
       try {
         const decoder = decoding.createDecoder(new Uint8Array(data as Buffer));
         const type = decoding.readVarUint(decoder);
-        // Presence is deferred. Ignore awareness messages from y-websocket.
-        if (type === 1 || type === 3) return;
+        if (type === 1) { presence.receive(client, decoding.readVarUint8Array(decoder)); return; }
+        if (type === 3) { presence.sendCurrent(client); return; }
         if (type !== messageSync) throw new Error('Unsupported message');
         const reply = encoding.createEncoder();
         encoding.writeVarUint(reply, messageSync);
@@ -84,6 +86,7 @@ export function attachCollaboration(server: Server) {
     encoding.writeVarUint(greeting, messageSync);
     sync.writeSyncStep1(greeting, doc);
     client.send(encoding.toUint8Array(greeting));
+    presence.sendCurrent(client);
   });
 
   const heartbeat = setInterval(() => {
@@ -91,7 +94,7 @@ export function attachCollaboration(server: Server) {
       if (!alive.delete(client)) client.terminate();
       else client.ping();
     }
-  }, 30000);
+  }, heartbeatIntervalMs);
   heartbeat.unref();
 
   return {
@@ -100,6 +103,7 @@ export function attachCollaboration(server: Server) {
       clearInterval(heartbeat);
       for (const client of sockets.clients) client.terminate();
       sockets.close();
+      presence.destroy();
       doc.destroy();
     },
   };

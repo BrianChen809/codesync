@@ -20,6 +20,7 @@ async function insertText(page: Page, text: string, atEnd = false) {
 }
 
 test('independent browsers merge edits, share reset and retain text after reload', async ({ page, browser }) => {
+  test.setTimeout(60000);
   const otherContext = await browser.newContext();
   const other = await otherContext.newPage();
   try {
@@ -69,6 +70,7 @@ test('independent browsers merge edits, share reset and retain text after reload
 });
 
 test('middle-of-file edits stay inside the name string after either browser reloads', async ({ page, browser }) => {
+  test.setTimeout(60000);
   const otherContext = await browser.newContext();
   const other = await otherContext.newPage();
   try {

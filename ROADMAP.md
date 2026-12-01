@@ -28,9 +28,10 @@ type checking, tests and build. CI must run remotely before claiming a green wor
   initial sync, shared reset, local-user undo, independent-browser convergence tests.
 - [x] Normalize Monaco to LF to keep shared character offsets consistent on Windows;
   add a middle-of-file edit/reload regression and isolate browser-test sessions.
-- [ ] Part 3: add cursors/presence and document reconnection tests.
+- [x] Part 3: names/colors, live cursors and selections, connected-user roster,
+  close/heartbeat cleanup and simulated WebSocket reconnection with offline edits.
 - Authentication remains in milestone 3. Part 2 sends text updates but does not
-  save them permanently. Cursor tracking and full outage/reconnection testing remain.
+  save them permanently. Full backend-process failure/recovery testing remains.
 - Add Yjs binding and WebSocket synchronization for one temporary shared document.
 - Add cursors/presence, connection status and reconnect behavior.
 - Until authorization exists, bind services to localhost and use local testing only.
