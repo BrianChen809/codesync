@@ -30,17 +30,22 @@ type checking, tests and build. CI must run remotely before claiming a green wor
   add a middle-of-file edit/reload regression and isolate browser-test sessions.
 - [x] Part 3: names/colors, live cursors and selections, connected-user roster,
   close/heartbeat cleanup and simulated WebSocket reconnection with offline edits.
-- Authentication remains in milestone 3. Part 2 sends text updates but does not
-  save them permanently. Full backend-process failure/recovery testing remains.
-- Add Yjs binding and WebSocket synchronization for one temporary shared document.
-- Add cursors/presence, connection status and reconnect behavior.
+- [x] Single-server collaboration and presence complete; durability follows in milestone 3.
 - Until authorization exists, bind services to localhost and use local testing only.
 - Acceptance: two browser contexts edit concurrently and converge; reconnect tested.
 
 ## 3. Persistent workspaces
 
-- Add PostgreSQL, migrations, sessions, registration/login and permission checks.
-- Add workspaces, folders, files and durable update acknowledgment.
+- [x] Part 1: PostgreSQL 17, versioned migration, binary Yjs update log, pooled
+  connections, database-confirmed saving and restoration before serving connections.
+- [x] Provide local Docker Compose and an isolated native PostgreSQL helper.
+  Native path tested; Docker Desktop/Compose installed and configuration validated.
+  WSL, the Docker engine and hello-world are verified; project database containers remain unverified.
+- [x] Test actual backend-process termination/restart without surviving client state,
+  deletion/empty-document durability, duplicate replay, writer ownership and failed writes.
+- [x] Keep one backend writer using a database lock until distributed synchronization.
+- Next part: sessions, registration/login and permission checks for the existing document.
+- Later: workspaces, folders and files.
 - Add integration tests for persistence, authorization and file-operation races.
 - Reassess dependency advisories and update compatible packages before shared
   untrusted content or any deployment.

@@ -24,7 +24,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   for (const close of cleanup.splice(0)) close();
-  collaboration.close();
+  await collaboration.close();
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
@@ -116,7 +116,7 @@ test('does not duplicate the sample when surviving client state meets a restarte
   const a = await connect();
   a.text.insert(0, '// surviving browser edit\n');
   const state = Y.encodeStateAsUpdate(a.doc);
-  collaboration.close();
+  await collaboration.close();
   // Recreate the in-memory document while keeping the HTTP listener for this test.
   collaboration = attachCollaboration(server);
   const b = await connect();
@@ -199,7 +199,7 @@ test('rejects unsafe presence profiles without changing document text', async ()
 });
 
 test('clears presence for a connection that stops answering heartbeats', async () => {
-  collaboration.close();
+  await collaboration.close();
   collaboration = attachCollaboration(server, { heartbeatIntervalMs: 150 });
   const observer = await connect();
   const silent = await connect({ autoPong: false });

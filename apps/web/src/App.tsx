@@ -1,3 +1,4 @@
+import type { SaveStatus } from './editor/saving';
 import { useEffect, useRef, useState } from 'react';
 import { CodeEditor, type CodeEditorHandle, type SharingState } from './editor/CodeEditor';
 import { fileName, initialCode } from './editor/sample';
@@ -13,6 +14,7 @@ export function App() {
     connected: 'Backend connected',
     unavailable: 'Backend unavailable · retrying',
   }[backendStatus];
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('loading');
   const [code, setCode] = useState(initialCode);
   const [profile, setProfile] = useState(createSessionProfile);
   const [participants, setParticipants] = useState<Participant[]>([]);
@@ -28,14 +30,14 @@ export function App() {
   const edited = code !== initialCode;
 
   useEffect(() => {
-    if (!edited) return;
+    if (saveStatus === 'saved' || saveStatus === 'loading') return;
     const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', warnBeforeLeaving);
     return () => window.removeEventListener('beforeunload', warnBeforeLeaving);
-  }, [edited]);
+  }, [saveStatus]);
 
   function resetSample() {
     if (!window.confirm('Reset the shared document to the sample for everyone?')) return;
@@ -59,7 +61,7 @@ export function App() {
       <header className="topbar">
         <div className="brand"><span className="brand-mark" aria-hidden="true">{'{ }'}</span>CodeSync</div>
         <span className="workspace-title">Shared demo workspace</span>
-        <span className="local-badge">Temporary shared session</span>
+        <span className="local-badge">Local persistent workspace</span>
       </header>
 
       <aside className="sidebar" aria-label="Workspace files">
@@ -86,12 +88,12 @@ export function App() {
         <div className="breadcrumbs">Getting started <span aria-hidden="true">/</span> <span>{fileName}</span></div>
         <PresencePanel profile={profile} participants={participants} connected={sharing.status === 'connected'} onProfileChange={updateProfile} />
         <section className="editor-surface" aria-label="TypeScript editor">
-          <CodeEditor ref={editor} profile={profile} onChange={setCode} onSharingChange={setSharing} onParticipantsChange={setParticipants} />
+          <CodeEditor ref={editor} profile={profile} onChange={setCode} onSaveChange={setSaveStatus} onSharingChange={setSharing} onParticipantsChange={setParticipants} />
         </section>
         <section className="session-panel" aria-labelledby="session-heading">
-          <div className="panel-heading"><h2 id="session-heading">Workspace notes</h2><span>MILESTONE 02 · LIVE PRESENCE</span></div>
+          <div className="panel-heading"><h2 id="session-heading">Workspace notes</h2><span>MILESTONE 03: PERSISTENCE</span></div>
           <p>Edit TypeScript with syntax highlighting and suggestions. Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> to open suggestions.</p>
-          <p className="muted">Open this page in two tabs to edit together. The server keeps this document in memory, not a database. Download a copy to keep your work. Reset affects everyone. Code execution is not available yet.</p>
+          <p className="muted">Open this page in two tabs to edit together. Changes are saved to local PostgreSQL. Wait for "Saved to database" before closing. Offline edits stay in this tab until reconnection; download a copy before leaving. Reset affects everyone. Code execution is not available yet.</p>
         </section>
       </main>
 
@@ -100,7 +102,7 @@ export function App() {
           <span className="status-dot" aria-hidden="true" />{connectionLabel}
         </span>
         <span aria-live="polite">{sharingLabel}</span>
-        <span role="status">{!sharing.ready ? 'Waiting for shared document' : edited ? 'Edited document · not saved permanently' : 'Sample loaded · not saved permanently'}</span>
+        <span role="status">{!sharing.ready ? 'Waiting for shared document' : { loading: 'Waiting for save confirmation', saving: 'Saving to database...', saved: 'Saved to database', offline: 'Offline: changes not confirmed saved' }[saveStatus]}</span>
         <span className="language-status">TypeScript <span>UTF-8</span></span>
       </footer>
     </div>

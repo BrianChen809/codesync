@@ -15,7 +15,15 @@
     "build": "npm run typecheck && npm run build --workspaces --if-present",
     "typecheck": "tsc --noEmit && npm run typecheck --workspaces --if-present",
     "test": "jest --runInBand",
-    "test:e2e": "playwright test"
+    "test:e2e": "node scripts/test-e2e.mjs",
+    "db:up": "docker compose up -d --wait postgres",
+    "db:test:up": "docker compose --profile test up -d --wait postgres-test",
+    "db:local": "node scripts/local-postgres.mjs",
+    "db:local:test": "node scripts/local-postgres.mjs --test",
+    "db:local:stop": "node scripts/local-postgres.mjs --stop",
+    "db:local:test:stop": "node scripts/local-postgres.mjs --test --stop",
+    "db:migrate": "node apps/server/src/migrate.ts",
+    "test:integration": "node scripts/test-integration.mjs"
   },
   "devDependencies": {
     "@babel/core": "^7.29.13",

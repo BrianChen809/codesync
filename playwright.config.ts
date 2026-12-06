@@ -18,7 +18,10 @@ export default defineConfig({
     {
       command: 'node apps/server/src/index.ts',
       url: 'http://127.0.0.1:3002/api/health',
-      env: { PORT: '3002', FRONTEND_ORIGIN: 'http://127.0.0.1:5174' },
+      env: {
+        DATABASE_URL: process.env.TEST_DATABASE_URL ?? 'postgresql://codesync:codesync_dev@127.0.0.1:55433/codesync_test',
+        PORT: '3002', FRONTEND_ORIGIN: 'http://127.0.0.1:5174',
+      },
       reuseExistingServer: false,
     },
     {

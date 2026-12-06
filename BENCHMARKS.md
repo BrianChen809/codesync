@@ -16,6 +16,17 @@ latency or capacity benchmark has been run. The 30-second heartbeat interval is 
 configured timer; tests shorten it to verify silent-client cleanup, not to claim
 production recovery speed. Browser network interruption is not a backend crash test.
 
+## Persistence correctness evidence
+
+The PostgreSQL milestone adds functional backend-process kill/restart tests with
+all client documents discarded. Saved insertion, deletion and empty-document state
+are recovered from PostgreSQL. Duplicate replay, single-writer rejection and injected
+write failure without acknowledgment/broadcast are also checked. This establishes
+those defined correctness cases, not a measured recovery-time SLA, disk-loss recovery,
+load capacity or distributed fault tolerance. Native PostgreSQL 17 was used on Windows;
+Docker Compose configuration validates, but containers have not been started.
+No performance numbers are claimed.
+
 ## Planned methodology
 
 Record hardware, OS, container limits, software versions, network conditions, commit,

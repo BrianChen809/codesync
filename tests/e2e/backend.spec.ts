@@ -24,7 +24,7 @@ test('reports an outage and recovers without losing local text', async ({ page }
   await page.keyboard.insertText('// local text survives backend loss\n');
   unavailable = true;
   await expect(page.getByText('Backend unavailable · retrying', { exact: true })).toBeVisible({ timeout: 10000 });
-  await expect(page.getByRole('status')).toHaveText('Edited document · not saved permanently');
+  await expect(page.getByRole('status')).toHaveText('Saved to database');
   unavailable = false;
   await expect(page.getByText('Backend connected', { exact: true })).toBeVisible({ timeout: 10000 });
   await expect(page.locator('.view-lines')).toContainText('// local text survives backend loss');

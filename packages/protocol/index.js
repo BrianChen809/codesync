@@ -1,6 +1,9 @@
 // Shared by the browser and server so the starter document has one definition.
 export const fileName = 'main.ts';
 export const documentName = 'main';
+// Extensions to the standard Yjs WebSocket protocol.
+export const messageSaveCheckpoint = 4;
+export const messageSaved = 5;
 export const presenceColors = ['#71e8cc', '#7db7ff', '#f7bc73', '#e7a0ee', '#ff9292', '#c4dc79'];
 
 export function readUserProfile(value) {

@@ -1,3 +1,4 @@
+import { trackSaving, type SaveStatus } from './saving';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import * as Y from 'yjs';
 import { WebsocketProvider } from 'y-websocket';
@@ -30,15 +31,18 @@ export interface CodeEditorHandle { resetSample: () => void }
 interface CodeEditorProps {
   profile: UserProfile;
   onChange: (value: string) => void;
+  onSaveChange: (status: SaveStatus) => void;
   onSharingChange: (state: SharingState) => void;
   onParticipantsChange: (participants: Participant[]) => void;
 }
 
 export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEditor(
-  { profile, onChange, onSharingChange, onParticipantsChange }, ref,
+  { profile, onChange, onSharingChange, onParticipantsChange, onSaveChange }, ref,
 ) {
   const container = useRef<HTMLDivElement>(null);
   const changeHandler = useRef(onChange);
+  const saveHandler = useRef(onSaveChange);
+  saveHandler.current = onSaveChange;
   const sharingHandler = useRef(onSharingChange);
   const reset = useRef(() => {});
   const profileRef = useRef(profile);
@@ -82,6 +86,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
       `${protocol}//${window.location.host}/collaboration`, documentName, doc,
       { connect: false, disableBc: true, maxBackoffTime: 3000 },
     );
+    const stopSaving = trackSaving(doc, provider, (status) => { if (active) saveHandler.current(status); });
     publishProfile.current = (value) => provider.awareness.setLocalStateField('user', value);
     publishProfile.current(profileRef.current);
     const binding = new MonacoBinding(text, model, new Set([editor]), provider.awareness);
@@ -145,6 +150,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
       reset.current = () => {};
       publishProfile.current = null;
       provider.awareness.off('change', updateParticipants);
+      stopSaving();
       provider.destroy();
       provider.awareness.destroy();
       text.unobserve(notifyText);

@@ -1,176 +1,192 @@
 # CodeSync
 
-A collaborative code editor built one working milestone at a time. The long-term
-goal is shared editing, persistent workspaces, distributed synchronization and
-isolated code execution. **Currently implemented: a local, single-file editor with
-real-time shared text, live cursors/selections and user presence through one backend.
-Storage is temporary and in memory.**
+A local collaborative code editor built one working milestone at a time.
+**Implemented: one shared TypeScript document, simultaneous editing, live cursors,
+user presence, and PostgreSQL saving with database-confirmed save status.**
+Accounts, multiple files, distributed servers and code execution come later.
 
 ## Run locally
 
-Install [Node.js 24 LTS](https://nodejs.org/) (includes npm). From the repository root:
+Use Node.js 24 (includes npm). Run commands from the repository root.
+If PowerShell blocks npm.ps1, use npm.cmd / npx.cmd; no policy change is needed.
 
 ```powershell
-npm ci
+npm.cmd ci
 ```
 
-Start the frontend in one terminal:
+Start PostgreSQL using **one** of these options:
 
 ```powershell
-npm run dev
+# Docker Desktop installed and running:
+npm.cmd run db:up
+
+# Alternative: existing local PostgreSQL 17 binaries (available on this computer):
+npm.cmd run db:local
 ```
 
-Start the backend in a second terminal, also from the repository root:
+The native helper creates an isolated project cluster in ignored `.local/postgres/`
+on port **55432**. It does not modify your installed PostgreSQL service or databases.
+On Windows it defaults to `C:/Program Files/PostgreSQL/17/bin`; set `POSTGRES_BIN`
+for another installation. On other platforms PostgreSQL binaries must be on PATH
+or POSTGRES_BIN must point to their directory. Docker and native clusters use the
+same development port, so do not start both alternatives together.
+
+Create/update the database tables, then start the backend:
 
 ```powershell
-npm run dev:server
+npm.cmd run db:migrate
+npm.cmd run dev:server
 ```
 
-Open **http://127.0.0.1:5173**. Stop each process with Ctrl+C. No cloud account,
-database, Docker installation or environment variables are needed for this milestone.
-The initial dependency installation requires internet access; editor assets and
-language workers are served locally afterward.
+In another terminal:
 
-If PowerShell blocks `npm.ps1`, use `npm.cmd` instead of `npm` (and `npx.cmd`
-instead of `npx`). There is no need to change your system execution policy.
+```powershell
+npm.cmd run dev
+```
 
-The frontend uses port 5173 and the backend uses port 3001, both accessible only
-on this computer. If either port is occupied, stop the existing process you started
-or use the already-running matching service. Do not expose this prototype publicly.
+Open **http://127.0.0.1:5173**. Both application services bind to this computer only
+(frontend 5173, backend 3001). Stop each terminal process with Ctrl+C.
+The native database stays running until `npm.cmd run db:local:stop` or reboot;
+start it again with db:local. Its files remain. For Docker, `docker compose down`
+stops the database without removing its named volume. **Do not use down -v unless
+you intend to delete saved development data.**
 
-## Try the current part
+Default local database credentials are in `.env.example`. They are for this local
+prototype only. The server reads DATABASE_URL from the process environment and uses
+the local default otherwise; `.env` is not loaded automatically. To override it:
 
-1. With both services running, open **http://127.0.0.1:5173** in two tabs.
-   Wait for **Shared session connected**; first-time loading is read-only until synchronized.
-2. Edit `main.ts` in either tab and watch the other update. TypeScript highlighting and suggestions use Monaco,
-   the editor component from VS Code. Press Ctrl+Space to request suggestions.
-3. Use **Download file** to keep a copy of the shared text.
-4. **Reset sample** replaces the document for everyone after confirmation.
-5. Closing/reloading one tab recovers the current document from the running server.
-6. The HTTP health label (**Backend connected**) and WebSocket session label are
-   separate: a healthy HTTP endpoint does not prove the editor is synchronized.
-7. Enter a different **Display name** and **Cursor color** in each tab, then click
-   **Update profile**. Both names appear in **People in this session**.
-8. Move the caret or select text in one editor. The other shows its colored cursor,
-   name label and selection. Close a tab and its presence disappears.
+```powershell
+$env:DATABASE_URL = 'postgresql://user:password@127.0.0.1:port/database'
+npm.cmd run db:migrate
+npm.cmd run dev:server
+```
 
-Names/colors are remembered only for the lifetime of that browser tab using
-sessionStorage. They are self-selected labels, not verified accounts, and names
-can be duplicated. A disconnected tab shows no connected-user roster until it rejoins.
+No cloud account or spending is required. Docker is optional for the current local
+setup. Docker Desktop and Compose are installed. Compose configuration validation passes;
+WSL and the required Windows features are installed. The Docker engine and a
+hello-world container are verified; project PostgreSQL containers remain unverified.
+Application verification used native PostgreSQL 17.
 
-You can also open **http://127.0.0.1:3001/api/health** to see the backend's JSON
-response. This endpoint only reports that the server is running.
+## Try it
 
-The server retains one shared document even when every tab closes, until that server
-stops. Browsers also keep their own in-memory replicas. After initial synchronization,
-disconnected tabs can keep editing and retry their connection, but closing such a tab
-can lose unsent changes. There is no durable save acknowledgment or database.
-If all replicas are gone, the edits are gone. The app requests a browser warning for
-modified text, but browsers may suppress it. Download a copy before stopping services.
-There is no authentication, multi-file management or code execution yet.
+1. Open two tabs and wait for **Shared session connected** and **Saved to database**.
+2. Edit in either tab. Both tabs converge. Monaco provides highlighting and suggestions;
+   Ctrl+Space requests suggestions. Each user's undo preserves the other user's edits.
+3. Set different names/colors, move cursors and select text to see live presence.
+4. Edit, wait for **Saved to database**, then close every tab and stop the backend.
+   Start the backend again and open the page: the saved text returns from PostgreSQL.
+5. **Reset sample** replaces the document for everyone, with confirmation, and is saved.
+6. **Download file** exports the current text; this is also useful while offline.
 
-## How this part works
+The browser distinguishes saving, saved and offline states. The WebSocket connection
+label and HTTP health label are separate from durable saving. GET /api/health only
+reports that the backend is running; it does not prove that a particular edit is saved.
 
-React manages the workspace interface; Monaco handles editing. A Yjs document holds
-shared text and `y-monaco` binds it to Monaco. `y-websocket` sends binary updates
-through Vite's WebSocket proxy to the Node backend, which applies and broadcasts them.
-Yjs merges concurrent edits. Cross-tab BroadcastChannel synchronization is disabled,
-so updates really go through the server. Each user's undo tracks their own changes.
+Names/colors are unverified labels stored in sessionStorage for that tab, not accounts.
+Presence and cursor positions are temporary and never stored in the document log.
+Offline edits remain only in that open tab until reconnection. Closing/reloading it
+before saving can lose edits; the app requests a leave-page warning, but browsers
+may suppress warnings. Download before leaving if saving is not confirmed.
 
-Express still handles HTTP requests such as `/api/health`; `ws` handles WebSocket
-connections on that same HTTP server. `y-protocols` implements Yjs's synchronization
-protocol. The starter text is defined once in `packages/protocol/` and seeded by the
-server. No user code is executed by the application.
+## How the parts interact
 
-Yjs Awareness carries temporary user/selection state through the same WebSocket.
-It stays separate from document text and is not written into the document or a
-database. `y-monaco` handles relative cursor positions; CSS colors and labels the
-decorations, while React renders profile controls and the roster. The server removes
-a socket's presence on close; ping/pong heartbeats detect connections that disappear
-without closing. The browser provider reconnects and merges queued document edits.
+React manages the interface; Monaco handles editing; Yjs merges simultaneous changes.
+y-monaco connects Monaco to Yjs. y-websocket sends changes through Vite's development
+proxy to the Node/Express backend. BroadcastChannel is disabled, so separate tabs
+really communicate through the server.
+
+The backend validates an update, commits it to PostgreSQL using the `pg` driver,
+then applies and broadcasts it. A save checkpoint travels after the browser's edit
+frames; its reply is sent only after earlier commits finish. This includes deletions,
+which cannot be acknowledged safely using a Yjs state vector alone.
+
+PostgreSQL stores a replayable binary Yjs update log. Startup reconstructs the document
+before accepting connections. An existing empty document stays empty; only a new
+document receives the starter template. Migrations are versioned database setup SQL.
+A small connection pool reuses database connections. A database session lock rejects
+a second backend writer until distributed synchronization is implemented.
 
 ## Verify
 
+Start a separate test database using **one** option:
+
 ```powershell
-npm test
-npm run build
-npx playwright install chromium
-npm run test:e2e
+npm.cmd run db:test:up       # Docker alternative
+npm.cmd run db:local:test    # Native alternative
 ```
 
-- Jest checks edit status, reset confirmation and the leave-page warning using a
-  lightweight substitute for Monaco, plus timeout/retry behavior for backend health.
-- Backend integration tests exercise HTTP, concurrent edits over real WebSockets,
-  late joiners, retaining text with zero clients, seed identity after server-state
-  recreation, malformed frames and origin rejection.
-  Presence tests cover late joiners, renaming, removal on close, silent connections,
-  invalid profile rejection and blocking another socket's presence overwrite.
-- The build includes TypeScript checking and builds both frontend and backend.
-- Playwright opens real Chromium in desktop and mobile sizes, edits Monaco,
-  verifies a downloaded file and resets the sample. It also tests the real API via
-  Vite's proxy and simulates an HTTP request outage followed by recovery. Independent
-  browser contexts verify shared edits, user-specific undo, reset and reload.
-- Playwright starts its own services on 5174/3002 and refuses to reuse existing
-  servers. This prevents shared resets in tests from changing your development document.
-- A reload regression edits inside the `name` string and compares the exact contents
-  of both browsers before and after reloading each one, including on Windows.
-- Presence browser tests verify names, colors, moving cursors, selections, departure,
-  simulated WebSocket interruption/reconnection, queued concurrent edits and profile
-  retention after reload. These are not backend-process crash tests.
-- GitHub Actions runs these checks on pushes and pull requests. It does not deploy.
+Then run these checks sequentially:
 
-Verified locally on Windows with Node.js 24: 18 Jest tests, 14 Playwright checks
-(desktop/mobile Chromium), TypeScript checks and both production builds passed.
-The GitHub Actions workflow has not yet been run remotely. In a restricted Windows
-execution environment, Playwright may require permission to terminate its own
-browser/server process trees during cleanup.
+```powershell
+npm.cmd test
+npm.cmd run test:integration
+npm.cmd run build
+npx.cmd playwright install chromium
+npm.cmd run test:e2e
+```
 
-The first Playwright run needs a browser download. On Linux, use
-`npx playwright install --with-deps chromium` if system libraries are missing.
+- Jest checks workspace behavior, save acknowledgment ordering, deletion/offline states,
+  health recovery, HTTP and real WebSocket synchronization/presence.
+- PostgreSQL integration tests kill and restart actual backend child processes,
+  discard all client documents, and check insertion/deletion/empty-document recovery.
+  They also check duplicate-safe replay, single-writer enforcement and injected write
+  failure without an acknowledgment or uncommitted broadcast.
+- Playwright checks real Monaco, downloads, reset, concurrent editing, exact middle-line
+  reload behavior, cursors and offline-edit reconnection in desktop/mobile Chromium.
+- Type checking and production builds cover both applications.
+- GitHub Actions includes a PostgreSQL service and runs all checks on pushes and PRs.
+  It does not deploy; remote workflow execution has not been verified here.
 
-## Known limitations
+Database tests use **55433/codesync_test**, never the development database. Set
+TEST_DATABASE_URL to override; its database name must end with `_test`.
+**Integration and browser test commands clear their test database. Do not run them
+concurrently or point them at valuable data.** Browser services use isolated ports
+5174/3002 and refuse to reuse development servers. Use npm run test:e2e rather than
+invoking Playwright directly so database setup happens before server startup.
+Stop the native test cluster with `npm.cmd run db:local:test:stop` when finished.
 
-This is one unauthenticated local demo room, not user workspaces. The prototype
-accepts at most 16 WebSocket connections and 64 KiB per incoming message; large
-pastes or long-running documents may exceed these limits and disconnect. No total
-document quota, per-user rate limits or production abuse protection exists yet.
-Keep experiments small. Initial sync and an open connection are not durability guarantees.
-Full backend-process failure/recovery testing and durable storage remain future work.
-Presence is best-effort: a clean disconnect is removed when its close is observed;
-an unresponsive connection requires heartbeat/awareness expiry (tens of seconds).
-The normal heartbeat interval is 30 seconds; this is configuration, not a recovery SLA.
-Cursor traffic currently uses the standard awareness provider without additional
-application throttling; load testing and optimization remain later milestones.
+Locally verified on Windows with native PostgreSQL 17: 19 Jest tests, 3 persistence
+integration tests, 14 desktop/mobile Chromium checks, type checking and both builds
+passed. These are functional results, not performance measurements.
 
-Monaco makes the initial browser bundle large; optimization will follow measurement.
-The initial online dependency audit reported 2 low-severity advisories through
-Monaco's DOMPurify dependency and 18 moderate entries through Jest's tooling.
-These are dependency findings, not evidence of an exploit in this application.
-Review compatible fixes before accepting untrusted collaborators or deployment;
-do not use forced major-version audit fixes without checking behavior. The current
-application is for local use only. An offline audit is not a substitute for an
-online advisory check.
+## Limits
 
-## Repository
+This is one unauthenticated local demo room, with one backend, at most 16 connected
+sockets, 64 KiB incoming frames, a 128-message pending queue and bounded slow-client
+broadcast buffers. Keep documents small. No per-user quotas or production abuse
+protection exist yet. Do not expose it publicly.
+
+Saved means PostgreSQL confirmed the commit with its normal durability settings,
+not that the data has an off-machine backup. Database/disk loss and public-hosting
+security have not been addressed. On storage failure the backend stops accepting
+edits and exits rather than claiming success; restore PostgreSQL and restart the
+backend while keeping unsaved tabs open to retry. The log currently grows without
+compaction, and replay/validation costs grow with document size/history. History UI,
+backups, Redis, multiple servers, authentication and execution remain future work.
+
+Monaco makes the browser bundle large; optimization follows measurement.
+The full npm audit currently reports 20 findings (1 low, 18 moderate, 1 high),
+through Monaco/DOMPurify and Jest's glob/minimatch tooling. A compatible cross-spawn
+update removed a separately reported critical Windows command-injection finding.
+Remaining suggested fixes change dependency ranges; review and test those separately
+before deployment. Do not use audit fix --force without reviewing the resulting changes.
+These are dependency advisories, not evidence that the app has been exploited.
+
+## Repository and documents
 
 ```text
-apps/web/             React interface and Monaco editor
-apps/server/          Express API, in-memory Yjs/WebSocket service and integration tests
-packages/protocol/    Shared starter text, document name and profile/color validation
-tests/                Test setup and real-browser smoke tests
-.github/workflows/    Continuous integration checks
+apps/web/             React interface and Monaco/Yjs editor
+apps/server/          Express, WebSocket collaboration, PostgreSQL storage and tests
+packages/protocol/    Shared template, profile rules and wire-message constants
+database/migrations/ Versioned PostgreSQL schema
+scripts/             Local database and isolated test setup commands
+compose.yaml         Local development/test PostgreSQL containers
+tests/               Browser tests and shared test setup
+.github/workflows/   CI checks
 ```
 
-Database, Docker and Java directories will be added when their milestones
-begin. npm workspaces manage the JavaScript/TypeScript applications in this repository.
-
-## Project documents
-
-- [Architecture](ARCHITECTURE.md): current and planned component interactions.
-- [Roadmap](ROADMAP.md): milestone scope and acceptance criteria.
-- [Agent instructions](AGENTS.md): objectives and development/teaching agreements.
-- [Benchmarks](BENCHMARKS.md): measurement plan; no performance results yet.
-
-Local development comes first. Cloud deployment is a later, optional milestone,
-with provider and spending decisions deferred. Execution stays private until
-adequate isolation and resource limits are verified.
+[ARCHITECTURE.md](ARCHITECTURE.md) explains interactions and trade-offs.
+[ROADMAP.md](ROADMAP.md) tracks milestones. [AGENTS.md](AGENTS.md) preserves project
+agreements. [BENCHMARKS.md](BENCHMARKS.md) records measurement plans and evidence;
+functional tests are not performance benchmarks. Cloud deployment is near the end,
+with provider and spending decisions deferred.

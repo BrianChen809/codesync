@@ -50,20 +50,29 @@ do not generate the whole system at once.
 - Redis Pub/Sub is not durable storage. Saved edits require durable acknowledgment;
   cross-instance recovery needs a durable log/outbox and reconciliation.
 - Keep README.md, ARCHITECTURE.md, ROADMAP.md, AGENTS.md and BENCHMARKS.md current.
+- Install required local development tools as their milestones need them; the user
+  authorizes this, including Docker Desktop and its prerequisites. Explain any
+  remaining administrator, firmware or restart steps. Do not restart the computer
+  automatically or provision paid services under this authorization.
 
 ## Current milestone and commands
 
-Milestone 2, part 3: one temporary Yjs shared document plus Awareness-backed names,
-colors, cursors, selections and connected-user roster through a Node WebSocket
-service, y-websocket and y-monaco. HTTP health polling remains separate. No database,
-accounts or durable saves yet. Profiles are unverified tab-local labels.
+Milestone 3, part 1: one PostgreSQL-backed Yjs shared document with Awareness names,
+colors, cursors, selections and connected-user roster. Binary updates commit before
+broadcast; ordered checkpoint receipts gate Saved status. Startup restores before
+listening; a database advisory lock permits only one backend. No accounts, multi-file
+workspaces, history UI or code execution yet. Profiles remain unverified tab-local labels.
 Use Node.js 24 and npm workspaces. Run commands from the repository root:
 
 ```powershell
 npm ci
+npm run db:local # existing PostgreSQL 17; alternatively db:up with Docker
+npm run db:migrate
 npm run dev
 npm run dev:server
 npm test
+npm run db:local:test # alternatively db:test:up with Docker
+npm run test:integration
 npm run build
 npx playwright install chromium
 npm run test:e2e
@@ -80,7 +89,8 @@ with simulated requests, and the Express API over real local HTTP. Playwright st
 both services and tests real Monaco, the proxy/API path and simulated transport
 failure in desktop and mobile Chromium. Additional tests cover independent-browser
 convergence, local-user undo, shared reset, reload and real WebSocket protocol flow.
-They do not establish full process-failure recovery or durability. Browser tests run
+Separate PostgreSQL integration tests establish defined process-restart durability
+with no surviving clients, not disk-loss or backup recovery. Browser tests run
 serially because all use the same fixed room. Disable BroadcastChannel so tests and
 the product actually exercise the server. Use one shared template in packages/protocol.
 Version the reserved seed identity in collaboration.ts if changing the template.
@@ -102,3 +112,20 @@ Store labels in sessionStorage with a fallback; do not equate a name with identi
 Server presence ownership is one client ID per socket, not an authorization system.
 Browser tests cover a simulated WebSocket interruption, offline edit merging and
 presence recovery; do not claim full process-crash recovery from those tests.
+
+Persistence rules: preserve binary Yjs history and deletion sets. Never acknowledge
+before commit or infer durable deletion from state vectors alone. Checkpoint types
+4/5 are shared protocol constants. Preserve ordered frame processing and stale-ACK
+rejection. Storage errors must fail closed; no production in-memory fallback.
+The document ownership connection holds a session advisory lock; retain single-writer
+restriction until Redis/outbox/reconciliation are implemented. Add new numbered SQL
+migrations rather than changing an applied one. Current log has no compaction.
+
+Default development DB is 55432/codesync; tests use 55433/codesync_test. Database test
+commands migrate and clear only a name ending in _test. Run integration and browser
+suites sequentially, never against valuable data. npm run test:e2e prepares the DB
+before starting Playwright servers; direct Playwright commands bypass that setup.
+Native clusters stay in ignored .local/; never touch the installed system PostgreSQL
+service. Docker Desktop/Compose and WSL are installed; the engine and hello-world
+container are verified. Project PostgreSQL containers remain unverified. DATABASE_URL
+and TEST_DATABASE_URL are process env vars; .env is not automatically loaded.

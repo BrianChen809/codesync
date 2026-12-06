@@ -99,6 +99,7 @@ test('removes offline presence and merges queued edits when the connection retur
     await input(other).focus();
     await other.keyboard.press('ControlOrMeta+Home');
     await other.keyboard.insertText('// offline Bob\n');
+    await expect(other.getByRole('status')).toHaveText('Offline: changes not confirmed saved');
     await input(page).focus();
     await page.keyboard.press('ControlOrMeta+End');
     await page.keyboard.insertText('\n// online Alice\n');
@@ -111,6 +112,7 @@ test('removes offline presence and merges queued edits when the connection retur
     const expected = '// offline Bob\n' + baseline + '\n// online Alice\n';
     await expect.poll(() => download(page)).toBe(expected);
     await expect.poll(() => download(other)).toBe(expected);
+    await expect(other.getByRole('status')).toHaveText('Saved to database');
     await expect(users(page).getByRole('listitem').filter({ hasText: 'Bob' })).toHaveCount(1);
 
     other.once('dialog', (dialog) => dialog.accept());

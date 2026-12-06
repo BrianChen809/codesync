@@ -1,136 +1,137 @@
 # Architecture
 
-## Current: milestone 2, part 3 — live presence and reconnection
-
-Vite serves the frontend locally. React displays the
-workspace and manages its current text; Monaco handles editing and suggestions.
-Editor language workers are bundled locally, with no runtime CDN dependency.
+## Current: milestone 3, part 1 - durable single-document storage
 
 ```text
-Browser
-  React workspace <--> Monaco <--> Yjs text + temporary Awareness
-         |
-         +--> Download current text as main.ts
-         |
-         +--> GET /api/health (Vite proxy on 127.0.0.1:5173)
-                          |
-                Express on 127.0.0.1:3001
-         |
-         +--> WebSocket /collaboration/main (Vite proxy)
-                          |
-                Yjs document + ws on the same backend
+Browser: React <--> Monaco <--> Yjs text + temporary Awareness
+   | HTTP /api/health                 | WebSocket /collaboration/main
+   +------------- Vite development proxy -------------+
+                           |
+             Node/Express + ws + one Yjs document
+                           |
+              pg connection pool -> PostgreSQL 17
+                           |
+                 durable binary Yjs update log
 ```
 
-One Yjs document exists in backend memory, with a replica in each tab. There is no
-database, authentication, execution or permanent saving. Reloading a tab restores the
-document from the running backend; closing all tabs does not delete the server copy.
-If all in-memory copies disappear, edits are lost. Download keeps an explicit copy.
+React manages the interface, Monaco edits text, and Yjs merges simultaneous edits.
+y-monaco binds shared text and relative cursors to Monaco. y-websocket transports
+binary synchronization and Awareness frames. BroadcastChannel is disabled so tabs
+exercise the backend. Express handles HTTP and ws handles persistent WebSockets on
+the same listener. No code is executed. There are no accounts or multiple files yet.
 
-The HTTP backend exposes `GET /api/health`, returning
-`{ "status": "ok", "service": "codesync-server" }` with caching disabled. Unknown
-routes return JSON 404 responses. Startup, shutdown and listener failures use JSON
-logs. Editor contents never go to this endpoint.
+### Persistence and ordering
 
-During development, Vite forwards `/api` requests to Express. This is a development
-proxy, not the future deployment/load-balancing configuration. The browser uses a
-relative URL so it does not need to know the backend address or use permissive CORS.
+1. Startup acquires a PostgreSQL session advisory lock for the fixed document, then
+   loads its complete update log before listening. A new document and its stable
+   starter update are created in one transaction. Existing empty documents stay empty.
+2. A browser edits its local Yjs replica immediately. The provider sends the binary
+   update, followed by an application save checkpoint with a monotonically increasing ID.
+3. The backend serializes incoming frames through a bounded queue. It validates each
+   update against a disposable document, inserts it with a parameterized SQL query,
+   then applies it to the live document and broadcasts it. There is no success response
+   or remote document broadcast before PostgreSQL confirms the commit.
+4. A checkpoint acknowledgment follows all preceding commits on that connection.
+   The browser shows Saved only for its latest checkpoint. Older acknowledgments cannot
+   mark newer edits saved. Disconnect invalidates a pending receipt; reconnect merges
+   the tab's retained edits and requests another checkpoint.
+5. Restart reconstructs Yjs from committed binary updates, including deletion sets.
+   This preserves CRDT identity and prevents plain-text snapshot overwrites/lost edits.
 
-The frontend checks immediately, aborts requests after 2.5 seconds, and checks again
-3 seconds after each request completes. Failed HTTP responses, invalid payloads,
-network errors and timeouts show unavailable; a later valid response restores the
-connected label. Requests never overlap and unmount cancels pending work. This is
-periodic HTTP polling, not a persistent WebSocket connection or proof of saved edits.
+Wire extensions in packages/protocol are message 4 (checkpoint plus varUint ID) and
+message 5 (saved plus matching ID); standard sync=0, Awareness=1 and query=3 remain.
+WebSocket ordered delivery plus server-side serialization makes these barriers cover
+insertions AND deletions. A Yjs state vector tracks inserted structures and alone is
+insufficient evidence that deletion-only edits were stored. Remote updates come from
+committed state and do not make the local browser dirty.
 
-### Shared document flow
+The schema has documents and document_updates, indexed by document and log ID.
+SHA-256 update hashes and a unique constraint make identical retries duplicate-safe;
+Yjs itself also makes replay idempotent. IDs order replay within this single serialized
+writer; they are not a general distributed commit-order mechanism. The log is append-only
+for now: there is no snapshot compaction, history interface or pruning.
 
-The backend also accepts WebSocket upgrades at `/collaboration/main`. `ws` handles
-the connection; `y-protocols` and `lib0` handle the standard Yjs binary synchronization
-frames. `y-websocket` is the browser provider; `y-monaco` binds the document's `code`
-text to Monaco. The backend applies updates and broadcasts them to other clients.
-Client replicas merge concurrent changes; ordinary edits do not replace the whole file.
+The pg pool has at most five connections, one reserved for the document ownership
+lock. Connection/query timeouts bound database waits. Session/pool errors trigger
+fail-closed shutdown. Failed/uncertain writes do not produce a saved receipt; a commit
+that succeeded before a lost response is safe to replay after restart. Restart the
+backend after restoring PostgreSQL. Keep unsaved tabs open, or download their text.
+No automatic process supervisor or browser-durable offline outbox exists yet.
 
-Monaco's model is explicitly set to LF line endings before binding. On Windows,
-its default CRLF line endings otherwise make offsets differ from the LF shared
-text by one character per preceding line. A local edit may appear correct in
-Monaco while being recorded at a different shared position, exposed by reload.
-Regression coverage checks an exact edit inside `name` and reloads both sessions.
+The lifetime database lock intentionally rejects a second writer. Merely sharing a
+database is insufficient: independent memory replicas could silently diverge. Redis,
+a durable outbox and reconciliation replace this restriction in the distributed milestone.
 
-The server supplies the initial template and clients begin empty and read-only until
-their initial sync completes. The immutable template update has a reserved stable Yjs
-client identity (2147483646), so surviving clients do not merge duplicate starter text
-after a server restart. This identity is only for constructing the seed; all live
-documents have their own random client IDs. If the template changes, version its seed
-identity. This is bootstrapping, not persistent storage or a server-recovery guarantee.
+Migrations are explicit, versioned SQL under database/migrations, applied transactionally
+with a migration advisory lock and schema_migrations table. New migrations must receive
+new versions; do not edit applied migrations. The server does not silently fall back
+to memory on storage failure. In-memory collaboration is only a test fixture option.
 
-BroadcastChannel is disabled, ensuring tab-to-tab synchronization uses the server.
-A Yjs UndoManager tracks local
-binding/reset origins, so keyboard undo does not erase another user's changes.
-Reset is a shared transaction and warns that it affects everyone.
+### Editing, presence and lifecycle
 
-### Presence and live cursors
+Monaco's model is forced to LF before y-monaco attaches. Windows CRLF would otherwise
+make shared offsets differ and move middle-line edits after reload. Browsers start
+empty and read-only until synchronized. The immutable starter has reserved Yjs ID
+2147483646; version that identity if changing the template. Each live document uses
+a separate random identity. Reset edits the existing shared document transactionally;
+it never remounts/seeds independent browser documents. Undo tracks local editor/reset
+origins, preserving other users' edits.
 
-`y-protocols/awareness` stores temporary user and selection state separately from
-document contents. The server has no local presence state of its own. Each browser
-publishes its chosen name/color and Yjs-relative selection anchors; y-monaco binds
-the awareness instance to the editor to draw remote cursors/selections. Dynamic
-CSS uses validated palette colors, numeric client IDs and quoted text labels.
-React displays an accessible roster and a profile form on both desktop and mobile.
-Roster/style updates are cached by participant metadata, so cursor-only movement
-does not rerender the React roster or replace its color/label stylesheet.
+Awareness carries temporary labels, colors and relative selection anchors, not durable
+text. The server has no local presence and stores no presence in PostgreSQL. Profiles
+have trimmed 1-24-unit names, no control characters, and palette-only colors. They live
+in tab sessionStorage with a fallback, and are not authentication. Server ownership
+validation allows one presence ID per socket, ignores echoed remote records, and
+prevents another socket from overwriting that presence. Cursor shape/size checks and
+CSS quoting limit malformed input. React roster/CSS updates are cached so cursor-only
+movement does not continually rerender the roster.
 
-Profiles have trimmed names of 1–24 UTF-16 units with control characters rejected,
-and colors from a fixed palette. The profile is stored in sessionStorage (with an
-in-memory fallback) so reloading a tab keeps its label. A session's Yjs client ID
-still changes on a fresh page load. Names may duplicate; these are not accounts.
+Close removes presence; 30-second ping/pong and Awareness expiry clean silent sockets.
+The browser clears the roster while disconnected and republishes its profile on return.
+Cleanup releases provider, awareness, binding, undo manager, editor/model and styles.
+Profile changes do not recreate the document. Offline edits merge on reconnect, but
+closing an unsaved tab can still discard them. Leave-page warnings are best-effort.
 
-Awareness frames are bounded/validated. A connection can own one presence ID and
-cannot overwrite/remove another connected socket's presence. Echoed remote records
-from the provider are ignored. Unknown extra user data is discarded, selection
-shapes are checked, and oversized/invalid records close the connection. This is
-input validation, not authentication or complete abuse protection.
+### Local topology and limits
 
-New connections receive the current awareness snapshot; subsequent updates are
-broadcast, including to the origin so a lone provider receives its heartbeats.
-Socket close removes owned presence and broadcasts the removal. The existing
-ping/pong timer terminates silent sockets, while Awareness also expires stale state.
-These timers provide best-effort cleanup, not an immediate presence guarantee.
+Development uses loopback frontend 5173, backend 3001 and PostgreSQL 55432. Vite forwards
+relative API/WebSocket paths; it is not a production load balancer. HTTP health polling
+uses a 2.5-second timeout and retries three seconds after each completed request;
+unmount aborts work. Health proves a running HTTP server, not per-edit durability.
+Startup, shutdown and storage failures use JSON logs without database URLs/source text.
 
-The browser clears the roster while disconnected and republishes its profile on
-reconnection, advancing its awareness clock. This lets a returning user appear again
-after server-side removal. Existing Yjs synchronization merges edits queued in the
-offline tab with edits from still-connected users. Browser tests interrupt a real
-WebSocket through Playwright, restore it, compare full texts and reload the returning
-tab. They do not establish recovery from a backend process crash or loss of all replicas.
+PostgreSQL 17 can run through compose.yaml (persistent development volume, temporary
+test storage) or an existing native installation. The native helper creates only
+ignored project clusters; it does not alter the installed service. Default credentials
+are local-only. DATABASE_URL is a process environment variable; no automatic .env loader.
+Docker Desktop and Compose are installed and Compose configuration validates.
+WSL, the Docker engine and a hello-world container are verified. Project PostgreSQL
+container startup remains unverified.
 
-Cleanup releases awareness listeners, provider, binding, editor/model and dynamic
-styles. Profile changes publish metadata without remounting the editor/document.
-Cursor updates are not application-throttled yet; measure their load before optimizing.
+The unauthenticated prototype remains loopback-only: one fixed room, 16 sockets,
+64 KiB incoming messages, 128 pending frames, and a 1 MiB broadcast-buffer threshold.
+These bounds are not complete rate limiting or production security. Validation/replay
+costs and log size grow; large documents can exceed the current sync-frame limit.
+A commit is local durability under PostgreSQL defaults, not an independent backup.
 
-Provider status is separate from HTTP health. The browser retries connections and
-keeps edits in its current replica after an initial sync, but has no durable outbox.
-No edit is labeled permanently saved; synchronization state is not a save receipt.
-Closing an offline tab can discard changes. Retained browser state may repopulate a
-restarted server, but must not substitute for the later database/recovery design.
+Node 24 runs TypeScript directly in development without checking types. Build commands
+check types and generate frontend/backend JavaScript. npm workspaces share the protocol
+package (plain ESM plus declarations) without a separate build pipeline. Monaco workers
+are bundled locally. The Vite alias keeps y-monaco and the app on one Monaco API.
 
-The service accepts one fixed path, browser origins for the local frontend, 16 active
-connections and 64 KiB incoming frames. Slow-client buffers are bounded at broadcast;
-ping/pong heartbeats clean up dead connections. Protocol errors close the connection.
-These initial limits do not provide per-user quotas or production security. Keep it
-on loopback and use small documents. Shutdown terminates WebSockets and releases the doc.
+### Verification boundaries
 
-`packages/protocol/` exports shared constants as plain ES-module JavaScript with
-TypeScript declarations, so both browser and Node can consume them without another
-package build pipeline. Vite aliases y-monaco's legacy Monaco import to the current
-Monaco API export. Both refer to the same Monaco implementation.
+Jest covers UI, save receipts, simulated HTTP failures and real WebSocket/presence flow.
+PostgreSQL integration tests start/kill their own backend processes, discard all clients,
+and verify saved insertion/deletion/empty-document recovery. They also cover duplicate
+replay, writer ownership and injected persistence failure without acknowledgment or
+broadcast. These are functional process-failure checks, not disk-loss/backup tests.
 
-The two development processes run in separate terminals. Backend source runs with
-Node.js 24's built-in TypeScript support, which does not check types. `npm run build`
-checks types and generates JavaScript for both workspaces. Both services listen on
-loopback only. These services have no authentication and must remain local.
-
-Browser tests start their own servers on 5174/3002, never reusing a development
-session or its document. The test configuration sets `PORT`, `FRONTEND_ORIGIN`,
-and `CODESYNC_BACKEND_URL`; default developer commands still use 5173/3001.
+Browser tests run real Monaco in independent contexts on desktop/mobile Chromium,
+including exact middle-line reloads and offline presence/edit recovery. They use
+5174/3002 and test PostgreSQL on 55433. Test setup runs before backend startup, migrates
+and clears only a database whose name ends in _test. Run DB-dependent suites sequentially.
+CI provisions PostgreSQL and runs tests/builds; remote execution has not been verified.
 
 ## Target architecture (planned, not implemented)
 

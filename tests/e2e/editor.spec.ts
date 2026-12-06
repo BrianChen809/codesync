@@ -17,7 +17,7 @@ test('edits real Monaco content, downloads it, and resets the sample', async ({ 
   await page.locator('.monaco-editor .view-lines').click({ position: { x: 30, y: 12 } });
   await page.keyboard.press('ControlOrMeta+Home');
   await page.keyboard.insertText('// browser smoke test\n');
-  await expect(page.getByRole('status')).toHaveText('Edited document · not saved permanently');
+  await expect(page.getByRole('status')).toHaveText('Saved to database');
 
   await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.insertText('\ndeveloper.');
@@ -34,7 +34,7 @@ test('edits real Monaco content, downloads it, and resets the sample', async ({ 
 
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Reset sample' }).click();
-  await expect(page.getByRole('status')).toHaveText('Sample loaded · not saved permanently');
+  await expect(page.getByRole('status')).toHaveText('Saved to database');
   await expect(page.getByRole('button', { name: 'Reset sample' })).toBeDisabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(errors).toEqual([]);
