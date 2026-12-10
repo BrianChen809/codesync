@@ -1,9 +1,11 @@
+import { signIn } from './accounts';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
 test('edits real Monaco content, downloads it, and resets the sample', async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await signIn(page);
   await page.goto('/');
   await expect(page.getByText('Shared session connected', { exact: true })).toBeVisible();
   if (await page.getByRole('button', { name: 'Reset sample' }).isEnabled()) {

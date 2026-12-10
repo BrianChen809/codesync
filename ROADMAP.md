@@ -45,7 +45,12 @@ type checking, tests and build. CI must run remotely before claiming a green wor
 - [x] Test actual backend-process termination/restart without surviving client state,
   deletion/empty-document durability, duplicate replay, writer ownership and failed writes.
 - [x] Keep one backend writer using a database lock until distributed synchronization.
-- Next part: sessions, registration/login and permission checks for the existing document.
+- [x] Part 2: registration/login/logout, salted scrypt password hashes, PostgreSQL
+  sessions, cookie rotation/expiry, bounded login work and basic request defenses.
+- [x] Gate WebSocket admission/frames and revoke active connections on logout;
+  test session persistence, unauthenticated denial and a logout/admission race.
+- Next: workspace ownership, invitations/memberships and editor/viewer permissions.
+  Current access is all registered users sharing the same existing document.
 - Later: workspaces, folders and files.
 - Add integration tests for persistence, authorization and file-operation races.
 - Reassess dependency advisories and update compatible packages before shared

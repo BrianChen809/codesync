@@ -10,6 +10,6 @@ export default async function prepare() {
     env: { ...process.env, DATABASE_URL: testUrl }, windowsHide: true, stdio: 'inherit',
   });
   const client = new pg.Client({ connectionString: testUrl });
-  try { await client.connect(); await client.query('TRUNCATE documents CASCADE'); }
+  try { await client.connect(); await client.query('TRUNCATE documents, users CASCADE'); }
   finally { await client.end(); }
 }

@@ -7,6 +7,25 @@
   -webkit-font-smoothing: antialiased;
 }
 * { box-sizing: border-box; }
+.auth-page { min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: radial-gradient(ellipse at top, #203931 0, #11151c 65%); }
+.auth-card { width: min(100%, 460px); padding: 32px; border: 1px solid #384252; border-radius: 14px; background: #151a22; box-shadow: 0 24px 70px #0005; }
+.auth-card .brand { margin-bottom: 32px; }
+.auth-card h1 { font-size: 1.55rem; font-weight: 650; }
+.auth-card p { line-height: 1.6; }
+.auth-form { display: grid; gap: 10px; margin-top: 24px; }
+.auth-form label { color: #c8d2df; font-size: .875rem; }
+.auth-form input { width: 100%; padding: 12px; margin-bottom: 10px; font: inherit; background: #11151c; color: #e2e7ee; border: 1px solid #455064; border-radius: 6px; }
+.auth-form input:focus-visible { outline: 2px solid #71e8cc; outline-offset: 2px; }
+.auth-form .muted { font-size: .8125rem; line-height: 1.5; }
+.auth-card button { padding: 10px 14px; border-radius: 6px; }
+.auth-switch { background: transparent; color: #71e8cc; border: 0; margin-top: 16px; width: 100%; }
+.auth-error { color: #ffb4b4; padding: 10px 16px; margin: 0; overflow-wrap: anywhere; }
+.account-controls { margin-left: auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.account-controls button { padding: 7px 10px; border-radius: 5px; white-space: nowrap; }
+.account-email { max-width: 220px; overflow: hidden; text-overflow: ellipsis; color: #b8c4d4; font-size: .8125rem; }
+.recovery-banner { position: fixed; z-index: 20; bottom: 36px; left: 16px; right: 16px; display: flex; flex-wrap: wrap; gap: 10px; padding: 16px; background: #26372f; border: 1px solid #71e8cc; border-radius: 8px; }
+.recovery-banner button { padding: 6px 10px; }
+@media (max-width: 760px) { .account-email { max-width: 115px; } .account-controls { gap: 6px; } .auth-card { padding: 24px; } }
 body { margin: 0; font-size: 1rem; }
 button { font: inherit; cursor: pointer; }
 button:disabled { cursor: default; opacity: .4; }

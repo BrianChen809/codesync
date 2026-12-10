@@ -7,6 +7,7 @@ import * as encoding from 'lib0/encoding';
 import * as decoding from 'lib0/decoding';
 import { documentName, initialCode, messageSaveCheckpoint, messageSaved } from '@codesync/protocol';
 import { createPresence } from './presence.ts';
+import type { Auth, Session } from './auth.ts';
 
 const messageSync = 0;
 const allowedOrigins = new Set(process.env.FRONTEND_ORIGIN
@@ -27,13 +28,14 @@ export function createSeed() {
 }
 
 interface CollaborationOptions {
+  auth?: Auth;
   heartbeatIntervalMs?: number;
   document?: Y.Doc;
   persist?: (update: Uint8Array) => Promise<void>;
   onStorageFailure?: () => void;
 }
 
-export function attachCollaboration(server: Server, { heartbeatIntervalMs = 30000, document, persist, onStorageFailure }: CollaborationOptions = {}) {
+export function attachCollaboration(server: Server, { heartbeatIntervalMs = 30000, document, persist, onStorageFailure, auth }: CollaborationOptions = {}) {
   const doc = document ?? createSeed();
   let stopped = false;
   let queue = Promise.resolve();
@@ -41,6 +43,12 @@ export function attachCollaboration(server: Server, { heartbeatIntervalMs = 3000
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   const presence = createPresence(doc, sockets);
   const alive = new Set<WebSocket>();
+  const sessions = new Map<WebSocket, Session>();
+  const expiryTimers = new Map<WebSocket, ReturnType<typeof setTimeout>>();
+  const stopRevocations = auth?.onRevoked(id => {
+    for (const [client, session] of sessions) if (session.id === id) client.close(4001, 'Session ended');
+  });
+  let pendingUpgrades = 0;
 
   // Retain the document until the server stops, even with no connected browsers.
   doc.on('update', (update: Uint8Array, origin: unknown) => {
@@ -57,6 +65,7 @@ export function attachCollaboration(server: Server, { heartbeatIntervalMs = 3000
   });
 
   const upgrade = (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+    socket.on('error', () => socket.destroy());
     if (request.url?.split('?')[0] !== `/collaboration/${documentName}`) {
       socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
       return;
@@ -69,7 +78,27 @@ export function attachCollaboration(server: Server, { heartbeatIntervalMs = 3000
       socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
       return;
     }
-    sockets.handleUpgrade(request, socket, head, (client) => sockets.emit('connection', client));
+    if (pendingUpgrades >= 16) { socket.destroy(); return; }
+    pendingUpgrades++;
+    void (async () => {
+      try {
+        const generation = auth?.generation();
+        const session = auth ? await auth.read(request) : null;
+        // A logout may complete while the asynchronous lookup is in flight.
+        if (auth && (!session || auth.generation() !== generation)) { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return; }
+        if (socket.destroyed || stopped) { socket.destroy(); return; }
+        if (sockets.clients.size >= 16) { socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n'); return; }
+        sockets.handleUpgrade(request, socket, head, client => {
+          if (session) {
+            sessions.set(client, session);
+            const timer = setTimeout(() => client.close(4001, 'Session expired'), Math.max(0, session.expiresAt - Date.now()));
+            timer.unref(); expiryTimers.set(client, timer);
+          }
+          sockets.emit('connection', client);
+        });
+      } catch { socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n'); }
+      finally { pendingUpgrades--; }
+    })();
   };
   server.on('upgrade', upgrade);
 
@@ -77,7 +106,10 @@ export function attachCollaboration(server: Server, { heartbeatIntervalMs = 3000
     alive.add(client);
     client.on('pong', () => alive.add(client));
     client.on('error', () => client.terminate());
-    client.on('close', () => { alive.delete(client); presence.remove(client); });
+    client.on('close', () => {
+      alive.delete(client); presence.remove(client); sessions.delete(client);
+      clearTimeout(expiryTimers.get(client)); expiryTimers.delete(client);
+    });
     client.on('message', (data, binary) => {
       if (!binary) { client.close(1003, 'Binary messages required'); return; }
       if (stopped || pending >= 128) { client.close(1013, 'Server busy'); return; }
@@ -85,6 +117,13 @@ export function attachCollaboration(server: Server, { heartbeatIntervalMs = 3000
       // Preserve frame order, including save barriers, across asynchronous commits.
       queue = queue.then(async () => {
         if (stopped || client.readyState !== WebSocket.OPEN) return;
+        if (auth) {
+          try {
+            const session = sessions.get(client);
+            if (!session || !await auth.lookup(session.id)) { client.close(4001, 'Session ended'); return; }
+            if (client.readyState !== WebSocket.OPEN) return;
+          } catch { client.close(1011, 'Session check unavailable'); return; }
+        }
         let update: Uint8Array | undefined;
         try {
           const decoder = decoding.createDecoder(new Uint8Array(data as Buffer));
@@ -143,6 +182,8 @@ export function attachCollaboration(server: Server, { heartbeatIntervalMs = 3000
       stopped = true;
       server.off('upgrade', upgrade);
       clearInterval(heartbeat);
+      stopRevocations?.();
+      for (const timer of expiryTimers.values()) clearTimeout(timer);
       for (const client of sockets.clients) client.terminate();
       sockets.close();
       await queue;

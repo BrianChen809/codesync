@@ -18,6 +18,7 @@ export async function openStorage(url = process.env.DATABASE_URL ?? localDatabas
     const lock = await lease.query('SELECT pg_try_advisory_lock(hashtext($1)) AS acquired', [`codesync:${name}`]);
     if (!lock.rows[0].acquired) throw new Error('Document is already owned by another backend');
     return {
+      database: pool,
       onFailure(handler: () => void) { failureHandler = handler; if (failed) handler(); },
       async load(seed: Y.Doc) {
         await lease.query('BEGIN');

@@ -1,8 +1,10 @@
+import { signIn } from './accounts';
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { initialCode } from '@codesync/protocol';
 
 async function ready(page: Page) {
+  await signIn(page);
   await page.goto('/');
   await expect(page.getByText('Shared session connected', { exact: true })).toBeVisible();
 }

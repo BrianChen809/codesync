@@ -1,3 +1,4 @@
+import { createAuth } from './auth.ts';
 import { createServer } from 'node:http';
 import { createApp } from './app.ts';
 import { attachCollaboration, createSeed } from './collaboration.ts';
@@ -11,13 +12,18 @@ async function start() {
   const storage = await openStorage();
   const seed = createSeed();
   let document;
-  try { document = await storage.load(seed); }
-  catch (error) { await storage.close(); throw error; }
+  try {
+    document = await storage.load(seed);
+    // Fail at startup if the account migration has not been applied.
+    await storage.database.query('SELECT user_id FROM sessions LIMIT 0');
+  }
+  catch (error) { document?.destroy(); await storage.close(); throw error; }
   finally { seed.destroy(); }
-  const server = createServer(createApp());
+  const auth = createAuth(storage.database);
+  const server = createServer(createApp(auth));
   let stopping = false;
   const collaboration = attachCollaboration(server, {
-    document, persist: storage.append, onStorageFailure: () => { void shutdown(true); },
+    auth, document, persist: storage.append, onStorageFailure: () => { void shutdown(true); },
   });
   async function shutdown(failed = false) {
     if (stopping) return;

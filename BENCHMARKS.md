@@ -30,6 +30,17 @@ reconstructed document across a container restart. This is a correctness check,
 not a throughput, capacity or recovery-time measurement.
 No performance numbers are claimed.
 
+## Accounts correctness evidence
+
+Functional tests cover password salt/verification, normalized accounts, persistent
+sessions across backend restart, token rotation, rejected credentials, origin/header
+checks, anonymous/revoked/expired socket denial, logout across active sockets and a
+logout/admission race. Browser tests exercise real signup, reload and cross-tab logout.
+These are security/correctness checks, not a penetration test or capacity measurement.
+The two-job scrypt cap, 60-attempt limiter and seven-day session duration are configured
+limits, not measured throughput or availability claims. Each queued collaboration frame
+now reads session state from PostgreSQL; measure this cost before optimizing/caching.
+
 ## Planned methodology
 
 Record hardware, OS, container limits, software versions, network conditions, commit,

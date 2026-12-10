@@ -48,9 +48,9 @@ async function kill(child: ChildProcess) {
   processes.delete(child);
 }
 
-function client(port: number) {
+function client(port: number, cookie = '') {
   const doc = new Y.Doc();
-  const socket = new WebSocket(`ws://127.0.0.1:${port}/collaboration/main`);
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/collaboration/main`, { headers: { Cookie: cookie } });
   let marker = 0;
   const acknowledgments = new Map<number, () => void>();
   const ready = new Promise<void>((resolve, reject) => {
@@ -104,7 +104,13 @@ afterEach(async () => {
 test('acknowledged insertion, deletion and reset survive abrupt process restarts without surviving clients', async () => {
   const port = await freePort();
   let backend = await launch(port);
-  let connection = client(port); await connection.ready;
+  const registration = await fetch(`http://127.0.0.1:${port}/api/auth/register`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CodeSync-Request': '1' },
+    body: JSON.stringify({ email: 'restart@example.test', password: 'restart-passphrase-123' }),
+  });
+  expect(registration.status).toBe(201);
+  const cookie = registration.headers.get('set-cookie')!.split(';')[0]!;
+  let connection = client(port, cookie); await connection.ready;
   connection.doc.transact(() => {
     connection.text.delete(0, connection.text.length);
     connection.text.insert(0, 'first line\nhello goodbye\nlast line');
@@ -113,26 +119,26 @@ test('acknowledged insertion, deletion and reset survive abrupt process restarts
   connection.close(); await kill(backend);
 
   backend = await launch(port);
-  connection = client(port); await connection.ready;
+  connection = client(port, cookie); await connection.ready;
   expect(connection.text.toString()).toBe('first line\nhello goodbye\nlast line');
   connection.text.delete('first line\nhello'.length, ' goodbye'.length);
   await connection.saved();
   connection.close(); await kill(backend);
 
   backend = await launch(port);
-  connection = client(port); await connection.ready;
+  connection = client(port, cookie); await connection.ready;
   expect(connection.text.toString()).toBe('first line\nhello\nlast line');
   connection.text.delete(0, connection.text.length);
   await connection.saved();
   connection.close(); await kill(backend);
   backend = await launch(port);
-  connection = client(port); await connection.ready;
+  connection = client(port, cookie); await connection.ready;
   expect(connection.text.toString()).toBe(''); // An empty saved document must not be re-seeded.
   connection.text.insert(0, initialCode); // The same transaction contents as resetting an empty editor.
   await connection.saved();
   connection.close(); await kill(backend);
   backend = await launch(port);
-  connection = client(port); await connection.ready;
+  connection = client(port, cookie); await connection.ready;
   expect(connection.text.toString()).toBe(initialCode);
 });
 

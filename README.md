@@ -2,8 +2,10 @@
 
 A local collaborative code editor built one working milestone at a time.
 **Implemented: one shared TypeScript document, simultaneous editing, live cursors,
-user presence, and PostgreSQL saving with database-confirmed save status.**
-Accounts, multiple files, distributed servers and code execution come later.
+user presence, PostgreSQL saving, registration/login/logout and database-backed
+sessions. Signed-out users cannot connect to the editor.**
+All signed-in users share one document. Workspace memberships, multiple files,
+distributed servers and code execution come later.
 
 ## Run locally
 
@@ -107,24 +109,41 @@ The development volume persists through a normal container restart.
 
 ## Try it
 
-1. Open two tabs and wait for **Shared session connected** and **Saved to database**.
-2. Edit in either tab. Both tabs converge. Monaco provides highlighting and suggestions;
+1. Open the page, choose **Create an account**, and enter an email and a unique
+   12-128-character password. The email is an identifier; no verification mail is sent.
+   Registration signs you in. Existing users can use **Sign in**.
+2. Open a second tab and wait for **Shared session connected** and **Saved to database**.
+   Tabs in one browser share the same login cookie. For different accounts, use
+   separate browser profiles or a private browsing context.
+3. Edit in either tab. Both tabs converge. Monaco provides highlighting and suggestions;
    Ctrl+Space requests suggestions. Each user's undo preserves the other user's edits.
-3. Set different names/colors, move cursors and select text to see live presence.
-4. Edit, wait for **Saved to database**, then close every tab and stop the backend.
+4. Set different names/colors, move cursors and select text to see live presence.
+5. Edit, wait for **Saved to database**, then close every tab and stop the backend.
    Start the backend again and open the page: the saved text returns from PostgreSQL.
-5. **Reset sample** replaces the document for everyone, with confirmation, and is saved.
-6. **Download file** exports the current text; this is also useful while offline.
+6. **Reset sample** replaces the document for everyone, with confirmation, and is saved.
+7. **Download file** exports the current text; this is also useful while offline.
 
 The browser distinguishes saving, saved and offline states. The WebSocket connection
 label and HTTP health label are separate from durable saving. GET /api/health only
 reports that the backend is running; it does not prove that a particular edit is saved.
 
-Names/colors are unverified labels stored in sessionStorage for that tab, not accounts.
+Choose **Sign out** to revoke the current session and close its editor connections,
+including other tabs using the same cookie. A new login creates a fresh session.
+Sessions survive reloads and backend restarts, and expire after seven days.
+Other independently signed-in sessions stay active. Password reset and email
+verification are not implemented; use local development accounts for now.
+
+Names/colors remain self-selected labels in sessionStorage for that tab; they do
+not change the signed-in account shown in the header. A display name is not verified.
 Presence and cursor positions are temporary and never stored in the document log.
 Offline edits remain only in that open tab until reconnection. Closing/reloading it
 before saving can lose edits; the app requests a leave-page warning, but browsers
 may suppress warnings. Download before leaving if saving is not confirmed.
+
+If a session ends while text is not confirmed saved, the page retains a recovery
+copy in memory and offers a download. It is not a durable offline cache: download
+before closing or reloading. Signing out cannot erase text already downloaded or
+retained by someone who was previously authorized.
 
 ## How the parts interact
 
@@ -132,6 +151,19 @@ React manages the interface; Monaco handles editing; Yjs merges simultaneous cha
 y-monaco connects Monaco to Yjs. y-websocket sends changes through Vite's development
 proxy to the Node/Express backend. BroadcastChannel is disabled, so separate tabs
 really communicate through the server.
+
+React first checks /api/auth/session, showing the editor only after a valid session.
+Signup/login forms send JSON to Express with a custom security header. Node's built-in
+scrypt creates a salted, slow password hash; plaintext passwords are not stored.
+PostgreSQL stores users and hashed random session tokens. The browser receives an
+HttpOnly, SameSite=Strict cookie (Secure when NODE_ENV=production), not a token in
+localStorage. Authentication uses the existing PostgreSQL pool; no new framework.
+
+WebSocket admission checks the session before sending document state, then each
+queued frame is checked again. Logout closes every socket with that session, and an
+expiry timer ends open connections at their session deadline. A revocation generation
+check blocks logout racing an in-flight admission. Mutation requests require the
+custom header and an allowed Origin when present; CORS is not opened to other sites.
 
 The backend validates an update, commits it to PostgreSQL using the `pg` driver,
 then applies and broadcasts it. A save checkpoint travels after the browser's edit
@@ -164,32 +196,37 @@ npm.cmd run test:e2e
 ```
 
 - Jest checks workspace behavior, save acknowledgment ordering, deletion/offline states,
-  health recovery, HTTP and real WebSocket synchronization/presence.
+  health recovery, HTTP and real WebSocket synchronization/presence. Auth tests cover
+  form errors, login/logout rendering, restored sessions and salted password checks.
 - PostgreSQL integration tests kill and restart actual backend child processes,
   discard all client documents, and check insertion/deletion/empty-document recovery.
   They also check duplicate-safe replay, single-writer enforcement and injected write
-  failure without an acknowledgment or uncommitted broadcast.
+  failure without an acknowledgment or uncommitted broadcast. Auth integration tests
+  exercise real PostgreSQL sessions, cookie rotation, logout/expiry, malformed requests,
+  cross-origin denial, basic throttling and the admission/logout race.
 - Playwright checks real Monaco, downloads, reset, concurrent editing, exact middle-line
   reload behavior, cursors and offline-edit reconnection in desktop/mobile Chromium.
+  New browser flows register, reload, reject wrong credentials, log out across tabs
+  and download an unconfirmed recovery copy.
 - Type checking and production builds cover both applications.
 - GitHub Actions includes a PostgreSQL service and runs all checks on pushes and PRs.
   It does not deploy; remote workflow execution has not been verified here.
 
 Database tests use **55433/codesync_test**, never the development database. Set
 TEST_DATABASE_URL to override; its database name must end with `_test`.
-**Integration and browser test commands clear their test database. Do not run them
+**Integration and browser test commands clear documents, users and sessions in their test database. Do not run them
 concurrently or point them at valuable data.** Browser services use isolated ports
 5174/3002 and refuse to reuse development servers. Use npm run test:e2e rather than
 invoking Playwright directly so database setup happens before server startup.
 Stop the native test cluster with `npm.cmd run db:local:test:stop` when finished.
 
-Locally verified on Windows with native and Docker PostgreSQL 17: 19 Jest tests, 3 persistence
-integration tests, 14 desktop/mobile Chromium checks, type checking and both builds
-passed. These are functional results, not performance measurements.
+Locally verified: 23 Jest tests, 11 PostgreSQL persistence/authentication integration
+tests, 20 desktop/mobile Chromium checks, type checking and both builds passed.
+These are functional results, not performance measurements.
 
 ## Limits
 
-This is one unauthenticated local demo room, with one backend, at most 16 connected
+This is one shared local room available to all registered users, with one backend, at most 16 connected
 sockets, 64 KiB incoming frames, a 128-message pending queue and bounded slow-client
 broadcast buffers. Keep documents small. No per-user quotas or production abuse
 protection exist yet. Do not expose it publicly.
@@ -200,15 +237,24 @@ security have not been addressed. On storage failure the backend stops accepting
 edits and exits rather than claiming success; restore PostgreSQL and restart the
 backend while keeping unsaved tabs open to retry. The log currently grows without
 compaction, and replay/validation costs grow with document size/history. History UI,
-backups, Redis, multiple servers, authentication and execution remain future work.
+backups, Redis, multiple servers, workspace memberships and execution remain future work.
 
 Monaco makes the browser bundle large; optimization follows measurement.
-The full npm audit currently reports 20 findings (1 low, 18 moderate, 1 high),
+The last recorded full npm audit reported 20 findings (1 low, 18 moderate, 1 high),
 through Monaco/DOMPurify and Jest's glob/minimatch tooling. A compatible cross-spawn
 update removed a separately reported critical Windows command-injection finding.
 Remaining suggested fixes change dependency ranges; review and test those separately
 before deployment. Do not use audit fix --force without reviewing the resulting changes.
 These are dependency advisories, not evidence that the app has been exploited.
+
+Authentication is a local foundation, not deployment readiness. Signup/login attempts
+are limited to 60 per remote address per 10 minutes per backend, with at most two
+simultaneous scrypt jobs. These limits use process memory and are not distributed;
+Redis-backed admission limits and stronger abuse protection remain future work.
+There is no MFA, password recovery, email verification, per-workspace membership or
+viewer role. Cookie authentication requires HTTPS and a deployment review before
+public use. The development and test apps share a host: cookies are not isolated by
+port, so avoid signing into the disposable test app manually in your normal browser.
 
 ## Repository and documents
 

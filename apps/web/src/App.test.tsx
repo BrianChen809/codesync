@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { App } from './App';
+import { Workspace } from './Workspace';
+function App() { return <Workspace user={{ id: 'test', email: 'student@example.test' }} onLogout={async () => {}} />; }
 import { initialCode } from './editor/sample';
 
 jest.mock('./backend/useBackendStatus', () => ({ useBackendStatus: () => 'connected' }));

@@ -1,9 +1,11 @@
+import { signIn } from './accounts';
 import { expect, test } from '@playwright/test';
 
 test('reaches the real backend through the frontend proxy', async ({ page, request }) => {
   const response = await request.get('/api/health');
   expect(response.ok()).toBe(true);
   expect(await response.json()).toEqual({ status: 'ok', service: 'codesync-server' });
+  await signIn(page);
   await page.goto('/');
   await expect(page.getByText('Backend connected', { exact: true })).toBeVisible();
   await expect(page.getByText('Shared session connected', { exact: true })).toBeVisible();
@@ -16,6 +18,7 @@ test('reports an outage and recovers without losing local text', async ({ page }
     if (unavailable) await route.abort();
     else await route.continue();
   });
+  await signIn(page);
   await page.goto('/');
   await expect(page.getByText('Backend connected', { exact: true })).toBeVisible();
   await expect(page.getByText('Shared session connected', { exact: true })).toBeVisible();

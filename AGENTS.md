@@ -57,11 +57,13 @@ do not generate the whole system at once.
 
 ## Current milestone and commands
 
-Milestone 3, part 1: one PostgreSQL-backed Yjs shared document with Awareness names,
+Milestone 3, part 2: one PostgreSQL-backed Yjs shared document with Awareness names,
 colors, cursors, selections and connected-user roster. Binary updates commit before
 broadcast; ordered checkpoint receipts gate Saved status. Startup restores before
-listening; a database advisory lock permits only one backend. No accounts, multi-file
-workspaces, history UI or code execution yet. Profiles remain unverified tab-local labels.
+listening; a database advisory lock permits only one backend. Registration/login/logout
+and PostgreSQL-backed sessions now protect WebSocket admission and frames. All registered
+users share the one document; no workspace memberships/roles, multiple files, history UI
+or execution yet. Presence profiles remain self-selected tab-local labels.
 Use Node.js 24 and npm workspaces. Run commands from the repository root:
 
 ```powershell
@@ -122,7 +124,7 @@ restriction until Redis/outbox/reconciliation are implemented. Add new numbered 
 migrations rather than changing an applied one. Current log has no compaction.
 
 Default development DB is 55432/codesync; tests use 55433/codesync_test. Database test
-commands migrate and clear only a name ending in _test. Run integration and browser
+commands migrate and clear documents/users/sessions only in a name ending in _test. Run integration and browser
 suites sequentially, never against valuable data. npm run test:e2e prepares the DB
 before starting Playwright servers; direct Playwright commands bypass that setup.
 Native clusters stay in ignored .local/; never touch the installed system PostgreSQL
@@ -135,3 +137,17 @@ The update count (42) and reconstructed document matched after a container resta
 Native and Docker copies do not mirror subsequent writes; never switch back without
 preserving newer data. DATABASE_URL
 and TEST_DATABASE_URL are process env vars; .env is not automatically loaded.
+
+Auth rules: keep passwords out of logs/storage except versioned salted hashes. Use
+Node scrypt (N=32768,r=8,p=3), bounded to two active jobs. Tokens are random 32 bytes,
+DB stores SHA-256 only; cookies are HttpOnly/SameSite=Strict and Secure in production.
+Seven-day sessions rotate on login. Preserve origin/custom-header checks, 4 KiB JSON
+bounds, login throttling and generic credential errors. Do not expose public hosting
+as safe merely because login exists. No email verification/reset/MFA is implemented.
+
+Production index must pass auth to HTTP and collaboration, with no auth-disable env
+flag. Protocol-only unit fixtures may omit auth; real process/browser tests sign in
+through actual endpoints. Recheck sessions for every queued socket frame, close on
+logout/expiry, and preserve the revocation generation check for in-flight admissions.
+Retain an in-memory recovery download if forced logout interrupts unconfirmed edits.
+Do not confuse tab presence labels with account identity or login with workspace roles.

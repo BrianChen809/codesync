@@ -114,6 +114,16 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
     const notifyText = () => changeHandler.current(text.toString());
     text.observe(notifyText);
 
+    provider.on('connection-error', () => {
+      if (active) window.dispatchEvent(new Event('codesync-check-session'));
+    });
+    provider.on('connection-close', (event: CloseEvent | null) => {
+      if (active && event?.code === 4001) {
+        editor.updateOptions({ readOnly: true });
+        provider.disconnect();
+        window.dispatchEvent(new Event('codesync-session-ended'));
+      }
+    });
     provider.on('status', ({ status }) => {
       if (!active) return;
       if (status === 'connected') publishProfile.current?.(profileRef.current);

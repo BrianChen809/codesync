@@ -1,6 +1,6 @@
 # Architecture
 
-## Current: milestone 3, part 1 - durable single-document storage
+## Current: milestone 3, part 2 - accounts and sessions
 
 ```text
 Browser: React <--> Monaco <--> Yjs text + temporary Awareness
@@ -18,7 +18,61 @@ React manages the interface, Monaco edits text, and Yjs merges simultaneous edit
 y-monaco binds shared text and relative cursors to Monaco. y-websocket transports
 binary synchronization and Awareness frames. BroadcastChannel is disabled so tabs
 exercise the backend. Express handles HTTP and ws handles persistent WebSockets on
-the same listener. No code is executed. There are no accounts or multiple files yet.
+the same listener. No code is executed. Accounts now gate the shared document;
+multiple files and workspace-specific permissions are not implemented.
+
+### Accounts and session boundary
+
+The app root checks GET /api/auth/session before mounting Workspace/Monaco. Signup,
+login and logout use REST JSON; React handles pending/error/retry states. Successful
+registration or login sets an HttpOnly, SameSite=Strict, host-only cookie with a
+seven-day absolute expiry. Secure is enabled in production; local loopback HTTP uses
+an ordinary cookie. No auth secrets are stored in browser storage or API response bodies.
+Tabs on the same host share cookies (including across ports), so independent accounts
+need independent browser contexts. Presence labels stay separate from identity.
+
+Migration 002 adds users and sessions without changing migration 001 or document data.
+Migrations are discovered by numbered filenames and applied transactionally. Emails are
+trimmed/lowercased, unique, and unverified identifiers. Passwords are 12-128 UTF-16 units.
+Node crypto.scrypt uses N=32768,r=8,p=3, a random 16-byte salt and a 64-byte hash,
+versioned as scrypt-v1. At most two asynchronous derivations run concurrently; excess
+requests get 503 with Retry-After. Compare derived keys with timingSafeEqual. Missing
+accounts also derive a dummy hash; wrong/missing login uses the same 401 message.
+This uses Node's existing implementation rather than another hashing dependency.
+
+Session tokens contain 32 random bytes; PostgreSQL stores only their SHA-256 hashes
+and user/expiry references. Registration and session creation are one transaction.
+Login rotates the presented previous token transactionally, revoking its sockets.
+The pool used for document storage also serves auth queries (five total connections,
+one reserved for writer ownership). Expired session rows are removed on new session
+creation. No JWT, client-trusted user ID or automatic memory fallback exists.
+
+Mutating auth routes require X-CodeSync-Request: 1, a matching allowed Origin if sent,
+and bounded JSON parsing (4 KiB). Browser cross-site forms cannot send that custom
+header, and the app exposes no permissive CORS. SameSite adds defense in depth.
+The prototype limiter permits 60 attempts per address/10 minutes, retaining at most
+1000 address entries with opportunistic expiry. This is per-process, not distributed
+brute-force prevention. Duplicate signup returns 409; this can reveal account existence.
+Logs/error responses must never contain passwords, cookies, hashes or source text.
+
+Production startup always supplies auth to both HTTP and collaboration. An authenticated
+WebSocket handshake resolves the server-side session before room admission; an auth
+revocation generation closes the asynchronous lookup/logout race. Any concurrent
+revocation conservatively rejects an in-flight admission; a still-valid client retries. Each queued frame
+rechecks the stored session before processing, including synchronization reads. Logout
+commits session deletion then closes all matching sockets with code 4001. Expiry timers
+close idle sockets; new and expired/revoked connections are rejected. A frame admitted
+before logout may already be committing; later queued frames are rejected. Other sessions
+remain valid. Broadcasts skip closing sockets. No-auth collaboration is only a protocol
+test fixture, with no environment switch to bypass production checks.
+
+The browser returns to login on code 4001, rechecks session on focus/connection failure,
+and keeps local text when transport checks fail. Unconfirmed text is retained as an
+in-memory recovery download when a session ends; it is lost on reload unless downloaded.
+This does not revoke already delivered text. Membership changes, invitations, roles,
+password recovery/MFA and verified emails are future work. Every registered user can
+currently access the one shared room. Remain loopback-only and review HTTPS/cookie,
+origin, dependency and abuse defenses before deployment.
 
 ### Persistence and ordering
 
@@ -113,7 +167,7 @@ transactional restore into an empty target, then compared the saved update count
 the reconstructed document after a container restart. The original native cluster
 and private dump remain as pre-transfer recovery copies, not live replicas.
 
-The unauthenticated prototype remains loopback-only: one fixed room, 16 sockets,
+The authenticated prototype remains loopback-only: one fixed room, 16 sockets,
 64 KiB incoming messages, 128 pending frames, and a 1 MiB broadcast-buffer threshold.
 These bounds are not complete rate limiting or production security. Validation/replay
 costs and log size grow; large documents can exceed the current sync-frame limit.
@@ -237,5 +291,8 @@ bounded log retention and document restore/deployment procedures.
 
 - [Vite guide](https://vite.dev/guide/)
 - [Monaco integration](https://github.com/microsoft/monaco-editor/blob/main/docs/integrate-esm.md)
+- [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+- [OWASP sessions](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)
+- [Node crypto](https://nodejs.org/docs/latest-v24.x/api/crypto.html)
 - [Yjs document updates](https://docs.yjs.dev/api/document-updates)
 - [Redis delivery semantics](https://redis.io/docs/latest/develop/pubsub/)

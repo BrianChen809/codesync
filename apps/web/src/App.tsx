@@ -1,110 +1,124 @@
-import type { SaveStatus } from './editor/saving';
-import { useEffect, useRef, useState } from 'react';
-import { CodeEditor, type CodeEditorHandle, type SharingState } from './editor/CodeEditor';
-import { fileName, initialCode } from './editor/sample';
-import { useBackendStatus } from './backend/useBackendStatus';
-import { PresencePanel } from './components/PresencePanel';
-import { createSessionProfile, rememberProfile, type Participant } from './editor/presence';
-import type { UserProfile } from '@codesync/protocol';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Workspace } from './Workspace';
+import { authRequest, type Account } from './auth/api';
 
 export function App() {
-  const backendStatus = useBackendStatus();
-  const connectionLabel = {
-    checking: 'Checking backend...',
-    connected: 'Backend connected',
-    unavailable: 'Backend unavailable · retrying',
-  }[backendStatus];
-  const [saveStatus, setSaveStatus] = useState<SaveStatus>('loading');
-  const [code, setCode] = useState(initialCode);
-  const [profile, setProfile] = useState(createSessionProfile);
-  const [participants, setParticipants] = useState<Participant[]>([]);
-  function updateProfile(value: UserProfile) { rememberProfile(value); setProfile(value); }
-  const editor = useRef<CodeEditorHandle>(null);
-  const [sharing, setSharing] = useState<SharingState>({ status: 'connecting', ready: false });
-  const sharingLabel = {
-    connecting: 'Connecting shared session...',
-    syncing: 'Synchronizing document...',
-    connected: 'Shared session connected',
-    disconnected: 'Shared session offline · retrying',
-  }[sharing.status];
-  const edited = code !== initialCode;
-
+  const [user, setUser] = useState<Account | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [initialError, setInitialError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [notice, setNotice] = useState('');
+  const [recovery, setRecovery] = useState<string | null>(null);
+  const snapshot = useRef({ text: '', unsaved: false });
+  const remember = useCallback((text: string, unsaved: boolean) => { snapshot.current = { text, unsaved }; }, []);
   useEffect(() => {
-    if (saveStatus === 'saved' || saveStatus === 'loading') return;
-    const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = '';
+    const controller = new AbortController();
+    setLoading(true); setInitialError('');
+    authRequest('session', undefined, controller.signal).then(account => {
+      if (!controller.signal.aborted) { setUser(account); setLoading(false); }
+    }).catch(() => {
+      if (!controller.signal.aborted) { setInitialError('Cannot reach CodeSync. Start the backend, then try again.'); setLoading(false); }
+    });
+    return () => controller.abort();
+  }, [attempt]);
+  useEffect(() => {
+    const ended = () => {
+      if (snapshot.current.unsaved) setRecovery(snapshot.current.text);
+      setUser(null); setNotice('Your session ended. Sign in again to continue.');
     };
-    window.addEventListener('beforeunload', warnBeforeLeaving);
-    return () => window.removeEventListener('beforeunload', warnBeforeLeaving);
-  }, [saveStatus]);
-
-  function resetSample() {
-    if (!window.confirm('Reset the shared document to the sample for everyone?')) return;
-    editor.current?.resetSample();
+    window.addEventListener('codesync-session-ended', ended);
+    return () => window.removeEventListener('codesync-session-ended', ended);
+  }, []);
+  useEffect(() => {
+    if (!user) return;
+    let pending: AbortController | null = null;
+    const check = () => {
+      if (pending) return;
+      const controller = new AbortController(); pending = controller;
+      void authRequest('session', undefined, controller.signal).then(account => {
+        if (!controller.signal.aborted && !account) window.dispatchEvent(new Event('codesync-session-ended'));
+      }).catch(() => { /* Transport failures keep the local copy available for recovery. */ })
+        .finally(() => { if (pending === controller) pending = null; });
+    };
+    window.addEventListener('focus', check);
+    window.addEventListener('codesync-check-session', check);
+    return () => {
+      pending?.abort();
+      window.removeEventListener('focus', check);
+      window.removeEventListener('codesync-check-session', check);
+    };
+  }, [user]);
+  useEffect(() => {
+    if (recovery === null) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [recovery]);
+  async function logout() {
+    await authRequest('logout', {});
+    if (snapshot.current.unsaved) setRecovery(snapshot.current.text);
+    setUser(null); setNotice('You have signed out.');
   }
-
-  function downloadFile() {
-    const url = URL.createObjectURL(new Blob([code], { type: 'text/plain;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  function downloadRecovery() {
+    const url = URL.createObjectURL(new Blob([recovery ?? ''], { type: 'text/plain;charset=utf-8' }));
+    const link = document.createElement('a'); link.href = url; link.download = 'main-unsaved.ts'; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+  const recoveryNotice = recovery !== null && <aside className="recovery-banner" aria-label="Unsaved recovery copy">
+    <span>Your previous session has a local recovery copy. Download it before closing this page.</span>
+    <button className="button-secondary" onClick={downloadRecovery}>Download recovery copy</button>
+    <button className="button-secondary" onClick={() => { if (window.confirm('Discard the local recovery copy?')) setRecovery(null); }}>Discard copy</button>
+  </aside>;
+  if (user) return <><Workspace user={user} onLogout={logout} onRecoveryChange={remember} />{recoveryNotice}</>;
+  return <main className="auth-page">
+    <section className="auth-card" aria-label="Account access">
+      <div className="brand"><span className="brand-mark" aria-hidden="true">{'{ }'}</span>CodeSync</div>
+      {loading ? <p role="status">Checking your session...</p> : initialError ? <>
+        <p role="alert" className="auth-error">{initialError}</p>
+        <button className="button-primary" onClick={() => setAttempt(value => value + 1)}>Try again</button>
+      </> : <>
+        {notice && <p role="status">{notice}</p>}
+        <AccountForm onAuthenticated={account => { setUser(account); setNotice(''); }} />
+      </>}
+    </section>
+    {recoveryNotice}
+  </main>;
+}
 
-  return (
-    <div className="workspace">
-      <a className="skip-link" href="#editor">Skip to editor</a>
-      <header className="topbar">
-        <div className="brand"><span className="brand-mark" aria-hidden="true">{'{ }'}</span>CodeSync</div>
-        <span className="workspace-title">Shared demo workspace</span>
-        <span className="local-badge">Local persistent workspace</span>
-      </header>
-
-      <aside className="sidebar" aria-label="Workspace files">
-        <div className="sidebar-label">EXPLORER</div>
-        <div className="folder-name"><span aria-hidden="true">⌄</span> Getting started</div>
-        <div className="file-item" aria-current="page">
-          <span className="ts-icon" aria-hidden="true">TS</span>{fileName}
-        </div>
-        <div className="sidebar-note">
-          <span className="eyebrow">YOUR WORKSPACE STARTS HERE</span>
-          <p>One file. A place to build.</p>
-          <span>Every connected tab edits the same document.</span>
-        </div>
-      </aside>
-
-      <main className="main-panel" id="editor" tabIndex={-1}>
-        <div className="editor-toolbar">
-          <h1><span className="ts-icon" aria-hidden="true">TS</span>{fileName}</h1>
-          <div className="editor-actions">
-            <button className="button-secondary" onClick={resetSample} disabled={!sharing.ready || !edited}>Reset sample</button>
-            <button className="button-primary" onClick={downloadFile} disabled={!sharing.ready}>Download file</button>
-          </div>
-        </div>
-        <div className="breadcrumbs">Getting started <span aria-hidden="true">/</span> <span>{fileName}</span></div>
-        <PresencePanel profile={profile} participants={participants} connected={sharing.status === 'connected'} onProfileChange={updateProfile} />
-        <section className="editor-surface" aria-label="TypeScript editor">
-          <CodeEditor ref={editor} profile={profile} onChange={setCode} onSaveChange={setSaveStatus} onSharingChange={setSharing} onParticipantsChange={setParticipants} />
-        </section>
-        <section className="session-panel" aria-labelledby="session-heading">
-          <div className="panel-heading"><h2 id="session-heading">Workspace notes</h2><span>MILESTONE 03: PERSISTENCE</span></div>
-          <p>Edit TypeScript with syntax highlighting and suggestions. Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> to open suggestions.</p>
-          <p className="muted">Open this page in two tabs to edit together. Changes are saved to local PostgreSQL. Wait for "Saved to database" before closing. Offline edits stay in this tab until reconnection; download a copy before leaving. Reset affects everyone. Code execution is not available yet.</p>
-        </section>
-      </main>
-
-      <footer className="statusbar">
-        <span className="session-status" data-connection={backendStatus} aria-live="polite">
-          <span className="status-dot" aria-hidden="true" />{connectionLabel}
-        </span>
-        <span aria-live="polite">{sharingLabel}</span>
-        <span role="status">{!sharing.ready ? 'Waiting for shared document' : { loading: 'Waiting for save confirmation', saving: 'Saving to database...', saved: 'Saved to database', offline: 'Offline: changes not confirmed saved' }[saveStatus]}</span>
-        <span className="language-status">TypeScript <span>UTF-8</span></span>
-      </footer>
-    </div>
-  );
+function AccountForm({ onAuthenticated }: { onAuthenticated: (account: Account) => void }) {
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (pending) return;
+    const controller = new AbortController(); request.current = controller;
+    setPending(true); setError('');
+    try {
+      const account = await authRequest(mode, { email, password }, controller.signal);
+      if (!controller.signal.aborted && account) { setPassword(''); onAuthenticated(account); }
+    } catch (error) {
+      if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'Could not sign in. Try again.');
+    } finally { if (!controller.signal.aborted) setPending(false); }
+  }
+  return <>
+    <h1>{mode === 'login' ? 'Sign in to CodeSync' : 'Create your account'}</h1>
+    <p className="muted">A shared place to write code together. All signed-in users currently share one document.</p>
+    <form className="auth-form" onSubmit={event => { void submit(event); }}>
+      <label htmlFor="account-email">Email</label>
+      <input id="account-email" type="email" autoComplete="username" maxLength={254} required value={email} onChange={event => setEmail(event.target.value)} disabled={pending} />
+      <label htmlFor="account-password">Password</label>
+      <input id="account-password" type="password" autoComplete={mode === 'register' ? 'new-password' : 'current-password'} minLength={12} maxLength={128} required value={password} onChange={event => setPassword(event.target.value)} disabled={pending} aria-describedby="password-guidance" />
+      <span id="password-guidance" className="muted">Use 12–128 characters. A long, unique passphrase works well.</span>
+      {error && <p role="alert" className="auth-error">{error}</p>}
+      <button className="button-primary" disabled={pending}>{pending ? 'Please wait...' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
+    </form>
+    <button className="auth-switch" disabled={pending} onClick={() => {
+      setMode(mode === 'login' ? 'register' : 'login'); setError(''); setPassword('');
+    }}>{mode === 'login' ? 'New here? Create an account' : 'Already registered? Sign in'}</button>
+  </>;
 }

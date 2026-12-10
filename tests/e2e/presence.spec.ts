@@ -1,8 +1,10 @@
+import { signIn } from './accounts';
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { initialCode } from '@codesync/protocol';
 
 async function ready(page: Page, name: string, color: string) {
+  await signIn(page);
   await page.goto('/');
   await expect(page.getByText('Shared session connected', { exact: true })).toBeVisible();
   await page.getByLabel('Display name').fill(name);
