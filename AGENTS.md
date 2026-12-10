@@ -66,12 +66,12 @@ Use Node.js 24 and npm workspaces. Run commands from the repository root:
 
 ```powershell
 npm ci
-npm run db:local # existing PostgreSQL 17; alternatively db:up with Docker
-npm run db:migrate
+npm run setup # Docker Desktop running; starts database and applies migrations
+# Native alternative: npm run db:local then npm run db:migrate
 npm run dev
 npm run dev:server
 npm test
-npm run db:local:test # alternatively db:test:up with Docker
+npm run db:test:up # native alternative: db:local:test
 npm run test:integration
 npm run build
 npx playwright install chromium
@@ -126,6 +126,12 @@ commands migrate and clear only a name ending in _test. Run integration and brow
 suites sequentially, never against valuable data. npm run test:e2e prepares the DB
 before starting Playwright servers; direct Playwright commands bypass that setup.
 Native clusters stay in ignored .local/; never touch the installed system PostgreSQL
-service. Docker Desktop/Compose and WSL are installed; the engine and hello-world
-container are verified. Project PostgreSQL containers remain unverified. DATABASE_URL
+service. Docker PostgreSQL development/test containers and complete test suites are
+verified. Development uses a persistent named volume and unless-stopped restart
+policy; test storage is temporary. npm run setup waits for Docker DB health then
+migrates, refusing an occupied port from another DB. The original native development
+cluster is stopped and preserved. A private pre-transfer dump is under .local/backups;
+The update count (42) and reconstructed document matched after a container restart.
+Native and Docker copies do not mirror subsequent writes; never switch back without
+preserving newer data. DATABASE_URL
 and TEST_DATABASE_URL are process env vars; .env is not automatically loaded.

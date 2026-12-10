@@ -14,7 +14,19 @@ If PowerShell blocks npm.ps1, use npm.cmd / npx.cmd; no policy change is needed.
 npm.cmd ci
 ```
 
-Start PostgreSQL using **one** of these options:
+Open Docker Desktop and wait for its engine to start. Then prepare the database:
+
+```powershell
+npm.cmd run setup
+```
+
+This starts the development PostgreSQL container, waits until it is healthy, and
+applies database migrations to the default Compose database on 55432. For a custom
+DATABASE_URL, run db:migrate directly instead. Setup can be repeated without clearing saved data. If
+another database already occupies port 55432, setup stops with guidance rather than
+silently switching your document to a different database.
+
+For separate commands or the native alternative, choose **one** option:
 
 ```powershell
 # Docker Desktop installed and running:
@@ -47,8 +59,10 @@ npm.cmd run dev
 Open **http://127.0.0.1:5173**. Both application services bind to this computer only
 (frontend 5173, backend 3001). Stop each terminal process with Ctrl+C.
 The native database stays running until `npm.cmd run db:local:stop` or reboot;
-start it again with db:local. Its files remain. For Docker, `docker compose down`
-stops the database without removing its named volume. **Do not use down -v unless
+start it again with db:local. Its files remain. For Docker, `npm.cmd run db:down`
+stops only the development database; run setup to start it again. Its named volume
+keeps saved data. The development container restarts with the Docker engine unless
+you explicitly stop it. `docker compose down` also preserves its named volume. **Do not use down -v unless
 you intend to delete saved development data.**
 
 Default local database credentials are in `.env.example`. They are for this local
@@ -61,11 +75,35 @@ npm.cmd run db:migrate
 npm.cmd run dev:server
 ```
 
-No cloud account or spending is required. Docker is optional for the current local
-setup. Docker Desktop and Compose are installed. Compose configuration validation passes;
-WSL and the required Windows features are installed. The Docker engine and a
-hello-world container are verified; project PostgreSQL containers remain unverified.
-Application verification used native PostgreSQL 17.
+No cloud account or spending is required. Docker Desktop, Compose and WSL are
+installed and both project PostgreSQL containers have been verified. The complete
+application test suites have run against containerized PostgreSQL 17.
+
+## Existing native database and recovery
+
+Native PostgreSQL and Docker use separate data directories, even though they use the
+same host port. Starting Docker alone does not import a native document. Keep both
+alternatives from running on port 55432 together. Do not delete either copy to fix a
+port conflict.
+
+On this computer, the existing development database was backed up to ignored
+`.local/backups/before-docker-20261209.dump`, restored transactionally into an empty
+Docker database, and compared after restarting the container. The saved update count
+(42) and the reconstructed document fingerprint matched. The original native
+cluster remains in `.local/postgres/data`, stopped. It is now a pre-transfer fallback,
+not a mirror of subsequent Docker edits. The dump contains source text; keep it private.
+
+For a future transfer: stop backend writers first, use PostgreSQL 17's pg_dump to
+create a custom-format backup, stop only the project native cluster, and start the
+Docker database. Confirm the target has no public tables before using pg_restore
+with --single-transaction --no-owner --no-privileges. Never restore over a nonempty
+target without a separate reviewed recovery plan. Check the full reconstructed text
+and update count before treating the transfer as successful. Back up current Docker
+data before switching back; the original native copy will not contain newer edits.
+
+Check services with `npm.cmd run db:status`. Stop the test database separately with
+`npm.cmd run db:test:down`; it uses temporary storage and may be cleared/recreated.
+The development volume persists through a normal container restart.
 
 ## Try it
 
@@ -111,7 +149,7 @@ a second backend writer until distributed synchronization is implemented.
 Start a separate test database using **one** option:
 
 ```powershell
-npm.cmd run db:test:up       # Docker alternative
+npm.cmd run db:test:up       # Docker (recommended)
 npm.cmd run db:local:test    # Native alternative
 ```
 
@@ -145,7 +183,7 @@ concurrently or point them at valuable data.** Browser services use isolated por
 invoking Playwright directly so database setup happens before server startup.
 Stop the native test cluster with `npm.cmd run db:local:test:stop` when finished.
 
-Locally verified on Windows with native PostgreSQL 17: 19 Jest tests, 3 persistence
+Locally verified on Windows with native and Docker PostgreSQL 17: 19 Jest tests, 3 persistence
 integration tests, 14 desktop/mobile Chromium checks, type checking and both builds
 passed. These are functional results, not performance measurements.
 

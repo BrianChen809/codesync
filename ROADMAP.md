@@ -39,8 +39,9 @@ type checking, tests and build. CI must run remotely before claiming a green wor
 - [x] Part 1: PostgreSQL 17, versioned migration, binary Yjs update log, pooled
   connections, database-confirmed saving and restoration before serving connections.
 - [x] Provide local Docker Compose and an isolated native PostgreSQL helper.
-  Native path tested; Docker Desktop/Compose installed and configuration validated.
-  WSL, the Docker engine and hello-world are verified; project database containers remain unverified.
+  Both native and Docker paths tested. Added health-gated setup and service commands.
+- [x] Preserve native data through backup/transactional restore into Docker; verify
+  saved content and update records after a container restart.
 - [x] Test actual backend-process termination/restart without surviving client state,
   deletion/empty-document durability, duplicate replay, writer ownership and failed writes.
 - [x] Keep one backend writer using a database lock until distributed synchronization.

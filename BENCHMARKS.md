@@ -23,8 +23,11 @@ all client documents discarded. Saved insertion, deletion and empty-document sta
 are recovered from PostgreSQL. Duplicate replay, single-writer rejection and injected
 write failure without acknowledgment/broadcast are also checked. This establishes
 those defined correctness cases, not a measured recovery-time SLA, disk-loss recovery,
-load capacity or distributed fault tolerance. Native PostgreSQL 17 was used on Windows;
-Docker Compose configuration validates, but containers have not been started.
+load capacity or distributed fault tolerance. Native PostgreSQL 17 was used on Windows.
+Both Docker PostgreSQL containers have now been exercised with application tests.
+A native-to-Docker development-data transfer preserved 42 update records and the
+reconstructed document across a container restart. This is a correctness check,
+not a throughput, capacity or recovery-time measurement.
 No performance numbers are claimed.
 
 ## Planned methodology

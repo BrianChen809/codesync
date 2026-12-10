@@ -104,9 +104,14 @@ PostgreSQL 17 can run through compose.yaml (persistent development volume, tempo
 test storage) or an existing native installation. The native helper creates only
 ignored project clusters; it does not alter the installed service. Default credentials
 are local-only. DATABASE_URL is a process environment variable; no automatic .env loader.
-Docker Desktop and Compose are installed and Compose configuration validates.
-WSL, the Docker engine and a hello-world container are verified. Project PostgreSQL
-container startup remains unverified.
+Docker Desktop, Compose and WSL are verified, including both project PostgreSQL
+containers. npm run setup starts the development container, waits for health and
+migrates it; another process on 55432 blocks setup to avoid an accidental data switch.
+A persistent named volume and unless-stopped policy retain development data. Test
+storage is temporary. The native-to-Docker transfer used a custom-format backup and
+transactional restore into an empty target, then compared the saved update count (42) and
+the reconstructed document after a container restart. The original native cluster
+and private dump remain as pre-transfer recovery copies, not live replicas.
 
 The unauthenticated prototype remains loopback-only: one fixed room, 16 sockets,
 64 KiB incoming messages, 128 pending frames, and a 1 MiB broadcast-buffer threshold.
