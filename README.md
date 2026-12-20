@@ -1,15 +1,12 @@
 # CodeSync
 
-A local collaborative code editor built one working milestone at a time.
-**Implemented: one shared TypeScript document, simultaneous editing, live cursors,
-user presence, PostgreSQL saving, registration/login/logout and database-backed
-sessions. Signed-out users cannot connect to the editor.**
-All signed-in users share one document. Workspace memberships, multiple files,
-distributed servers and code execution come later.
+CodeSync is a local collaborative TypeScript and JavaScript editor. Sign in,
+create a private workspace, share it with registered accounts and work together
+with live cursors, autosave, history and a local Run console.
 
 ## Run locally
 
-Use Node.js 24 (includes npm). Run commands from the repository root.
+Use Node.js 24, JDK 21 and Docker Desktop with Linux containers. Run commands from the repository root.
 If PowerShell blocks npm.ps1, use npm.cmd / npx.cmd; no policy change is needed.
 
 ```powershell
@@ -20,9 +17,16 @@ Open Docker Desktop and wait for its engine to start. Then prepare the database:
 
 ```powershell
 npm.cmd run setup
+npm.cmd start
 ```
 
-This starts the development PostgreSQL container, waits until it is healthy, and
+Open http://127.0.0.1:5173. To demonstrate two backend processes, use
+`npm.cmd run start:cluster` in place of `npm.cmd start`. This starts local Redis
+on 56379, workers on 3011 and 3012 and a connection balancer on 3001.
+Stop the servers before switching modes. Setup also downloads node:24-alpine for Run.
+Use Ctrl+C to stop both app servers. The commands below are alternatives.
+
+Setup starts the development PostgreSQL container, waits until it is healthy, and
 applies database migrations to the default Compose database on 55432. For a custom
 DATABASE_URL, run db:migrate directly instead. Setup can be repeated without clearing saved data. If
 another database already occupies port 55432, setup stops with guidance rather than
@@ -109,72 +113,21 @@ The development volume persists through a normal container restart.
 
 ## Try it
 
-1. Open the page, choose **Create an account**, and enter an email and a unique
-   12-128-character password. The email is an identifier; no verification mail is sent.
-   Registration signs you in. Existing users can use **Sign in**.
-2. Open a second tab and wait for **Shared session connected** and **Saved to database**.
-   Tabs in one browser share the same login cookie. For different accounts, use
-   separate browser profiles or a private browsing context.
-3. Edit in either tab. Both tabs converge. Monaco provides highlighting and suggestions;
-   Ctrl+Space requests suggestions. Each user's undo preserves the other user's edits.
-4. Set different names/colors, move cursors and select text to see live presence.
-5. Edit, wait for **Saved to database**, then close every tab and stop the backend.
-   Start the backend again and open the page: the saved text returns from PostgreSQL.
-6. **Reset sample** replaces the document for everyone, with confirmation, and is saved.
-7. **Download file** exports the current text; this is also useful while offline.
-
-The browser distinguishes saving, saved and offline states. The WebSocket connection
-label and HTTP health label are separate from durable saving. GET /api/health only
-reports that the backend is running; it does not prove that a particular edit is saved.
-
-Choose **Sign out** to revoke the current session and close its editor connections,
-including other tabs using the same cookie. A new login creates a fresh session.
-Sessions survive reloads and backend restarts, and expire after seven days.
-Other independently signed-in sessions stay active. Password reset and email
-verification are not implemented; use local development accounts for now.
-
-Names/colors remain self-selected labels in sessionStorage for that tab; they do
-not change the signed-in account shown in the header. A display name is not verified.
-Presence and cursor positions are temporary and never stored in the document log.
-Offline edits remain only in that open tab until reconnection. Closing/reloading it
-before saving can lose edits; the app requests a leave-page warning, but browsers
-may suppress warnings. Download before leaving if saving is not confirmed.
-
-If a session ends while text is not confirmed saved, the page retains a recovery
-copy in memory and offers a download. It is not a durable offline cache: download
-before closing or reloading. Signing out cannot erase text already downloaded or
-retained by someone who was previously authorized.
-
-## How the parts interact
-
-React manages the interface; Monaco handles editing; Yjs merges simultaneous changes.
-y-monaco connects Monaco to Yjs. y-websocket sends changes through Vite's development
-proxy to the Node/Express backend. BroadcastChannel is disabled, so separate tabs
-really communicate through the server.
-
-React first checks /api/auth/session, showing the editor only after a valid session.
-Signup/login forms send JSON to Express with a custom security header. Node's built-in
-scrypt creates a salted, slow password hash; plaintext passwords are not stored.
-PostgreSQL stores users and hashed random session tokens. The browser receives an
-HttpOnly, SameSite=Strict cookie (Secure when NODE_ENV=production), not a token in
-localStorage. Authentication uses the existing PostgreSQL pool; no new framework.
-
-WebSocket admission checks the session before sending document state, then each
-queued frame is checked again. Logout closes every socket with that session, and an
-expiry timer ends open connections at their session deadline. A revocation generation
-check blocks logout racing an in-flight admission. Mutation requests require the
-custom header and an allowed Origin when present; CORS is not opened to other sites.
-
-The backend validates an update, commits it to PostgreSQL using the `pg` driver,
-then applies and broadcasts it. A save checkpoint travels after the browser's edit
-frames; its reply is sent only after earlier commits finish. This includes deletions,
-which cannot be acknowledged safely using a Yjs state vector alone.
-
-PostgreSQL stores a replayable binary Yjs update log. Startup reconstructs the document
-before accepting connections. An existing empty document stays empty; only a new
-document receives the starter template. Migrations are versioned database setup SQL.
-A small connection pool reuses database connections. A database session lock rejects
-a second backend writer until distributed synchronization is implemented.
+- Register with an email and a password of at least 12 characters. The shared
+  playground retains the original main.ts and is open to every signed-in user.
+- Use + Workspace for private work. On narrow screens open Files first. Add
+  .ts or .js files with paths such as src/math.ts, or import an existing local file. Rename / move preserves
+  file identity and history. Deleted files can be recovered from Trash.
+- Share grants viewer or editor access by registered email. Use a separate
+  browser profile for the second account. Select the same workspace and file.
+  Presence labels are customizable and independent of login identity.
+- Wait for Saved to database before closing. Offline edits stay in the current
+  tab until reconnect. Download a copy before leaving if saving is interrupted.
+  History previews recent versions. Restoring edits the file for everyone.
+- Run executes the active buffer in a fresh local container with Node 24.
+  Use self-contained programs with erasable TypeScript syntax or JavaScript.
+  Imports from other workspace files, dependency installation and interactive
+  stdin are outside the runner. Only run code you trust on this local machine.
 
 ## Verify
 
@@ -189,6 +142,7 @@ Then run these checks sequentially:
 
 ```powershell
 npm.cmd test
+npm.cmd run test:runner
 npm.cmd run test:integration
 npm.cmd run build
 npx.cmd playwright install chromium
@@ -218,43 +172,25 @@ TEST_DATABASE_URL to override; its database name must end with `_test`.
 concurrently or point them at valuable data.** Browser services use isolated ports
 5174/3002 and refuse to reuse development servers. Use npm run test:e2e rather than
 invoking Playwright directly so database setup happens before server startup.
+Run `npm.cmd run bench` with the disposable Docker test DB to compare one and
+two local workers. This also resets the test database. Run it separately from
+all other test suites. Worker endpoints expose Prometheus text metrics at
+`/metrics` on their backend ports.
+
 Stop the native test cluster with `npm.cmd run db:local:test:stop` when finished.
 
-Locally verified: 23 Jest tests, 11 PostgreSQL persistence/authentication integration
-tests, 20 desktop/mobile Chromium checks, type checking and both builds passed.
-These are functional results, not performance measurements.
+## Local limits
 
-## Limits
+By default one backend owns the database. Each open file has an independent Yjs room
+with a 16-connection limit and 512 KiB incoming frames. Keep files small.
+History groups rapid edits and displays up to 50 versions. The database retains
+the full update log. Saved data still needs independent backups.
 
-This is one shared local room available to all registered users, with one backend, at most 16 connected
-sockets, 64 KiB incoming frames, a 128-message pending queue and bounded slow-client
-broadcast buffers. Keep documents small. No per-user quotas or production abuse
-protection exist yet. Do not expose it publicly.
-
-Saved means PostgreSQL confirmed the commit with its normal durability settings,
-not that the data has an off-machine backup. Database/disk loss and public-hosting
-security have not been addressed. On storage failure the backend stops accepting
-edits and exits rather than claiming success; restore PostgreSQL and restart the
-backend while keeping unsaved tabs open to retry. The log currently grows without
-compaction, and replay/validation costs grow with document size/history. History UI,
-backups, Redis, multiple servers, workspace memberships and execution remain future work.
-
-Monaco makes the browser bundle large; optimization follows measurement.
-The last recorded full npm audit reported 20 findings (1 low, 18 moderate, 1 high),
-through Monaco/DOMPurify and Jest's glob/minimatch tooling. A compatible cross-spawn
-update removed a separately reported critical Windows command-injection finding.
-Remaining suggested fixes change dependency ranges; review and test those separately
-before deployment. Do not use audit fix --force without reviewing the resulting changes.
-These are dependency advisories, not evidence that the app has been exploited.
-
-Authentication is a local foundation, not deployment readiness. Signup/login attempts
-are limited to 60 per remote address per 10 minutes per backend, with at most two
-simultaneous scrypt jobs. These limits use process memory and are not distributed;
-Redis-backed admission limits and stronger abuse protection remain future work.
-There is no MFA, password recovery, email verification, per-workspace membership or
-viewer role. Cookie authentication requires HTTPS and a deployment review before
-public use. The development and test apps share a host: cookies are not isolated by
-port, so avoid signing into the disposable test app manually in your normal browser.
+The runner accepts up to 64 KiB of source, two active jobs and four waiting.
+Each job has a five-second program timeout, 128 MiB of memory, half a CPU,
+24 processes and 32 KiB of output. Jobs are temporary. Keep the app on
+loopback. Containers alone are insufficient isolation for public hostile code.
+This local app does not implement email verification, MFA or password reset.
 
 ## Repository and documents
 

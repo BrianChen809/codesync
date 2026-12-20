@@ -22,7 +22,7 @@ beforeAll(async () => {
   const seed = createSeed();
   const document = await storage.load(seed); seed.destroy();
   server = createServer(createApp(auth));
-  collaboration = attachCollaboration(server, { auth, document, persist: storage.append });
+  collaboration = attachCollaboration(server, { auth, document, persist: update=>storage.append(update) });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });

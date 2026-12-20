@@ -49,39 +49,33 @@ type checking, tests and build. CI must run remotely before claiming a green wor
   sessions, cookie rotation/expiry, bounded login work and basic request defenses.
 - [x] Gate WebSocket admission/frames and revoke active connections on logout;
   test session persistence, unauthenticated denial and a logout/admission race.
-- Next: workspace ownership, invitations/memberships and editor/viewer permissions.
-  Current access is all registered users sharing the same existing document.
-- Later: workspaces, folders and files.
-- Add integration tests for persistence, authorization and file-operation races.
-- Reassess dependency advisories and update compatible packages before shared
-  untrusted content or any deployment.
-- Acceptance: saved edits survive server restart; unauthorized access is denied.
+- [x] Private projects with owner-managed access by registered email.
+- [x] Editor and viewer roles, active socket invalidation and protected writes.
+- [x] Multiple files, folder paths, rename, trash and recovery.
 
 ## 4. Distributed collaboration
 
-- Run two independent backends with Redis Pub/Sub and a local load balancer.
-- Add transactional outbox, duplicate-safe forwarding and reconciliation.
+- [x] Run two independent backends with Redis Pub/Sub and a local load balancer.
+- [x] Add transactional outbox, duplicate-safe forwarding and reconciliation.
 - Add bounded queues, cursor throttling and file/membership event handling.
 - Acceptance: cross-instance convergence; backend/Redis interruptions recover all
   acknowledged edits; local processes and Docker Compose reproduce the setup.
 
 ## 5. Private code execution
 
-- Introduce Java coordinator, bounded thread pool and durable job lifecycle.
-- Start with one language and fixed toolchain, without arbitrary dependencies.
-- Establish isolation, resource limits, cancellation, recovery and cleanup.
-- Acceptance: timeout/output/memory/process/queue limits and worker failure tested;
-  never expose execution publicly before a documented security review.
+- [x] Java worker pool, bounded queue, isolated local Node containers,
+  output, limits, cancellation and cleanup. Jobs last for the local session.
 
 ## 6. History and recovery
 
-- Add immutable snapshots, tested compaction and history restore as a new edit.
-- Add backup/restore procedures and tests with active collaborators.
-- Acceptance: reconstruct current and historical state without losing concurrent edits.
+- [x] Replay the durable update log, preview versions and restore shared text.
+- [x] Recover archived files and download unconfirmed changes.
+- Long-term storage research includes log compaction and off-machine backups.
 
 ## 7. Performance and reliability
 
-- Add k6 workloads, structured logs, Prometheus and Grafana.
+- [x] Local ten-client Yjs benchmark and Prometheus-format worker metrics.
+- Further evaluation includes larger workloads, correlated logs and Grafana dashboards.
 - Measure 10/25/50/100 clients, one vs. two backends, CPU/memory/throughput/recovery.
 - Record reproducible before/after improvements in BENCHMARKS.md.
 - Acceptance: measured results and limitations, no invented accomplishments.

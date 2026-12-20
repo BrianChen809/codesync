@@ -36,7 +36,7 @@ export function App() {
       if (pending) return;
       const controller = new AbortController(); pending = controller;
       void authRequest('session', undefined, controller.signal).then(account => {
-        if (!controller.signal.aborted && !account) window.dispatchEvent(new Event('codesync-session-ended'));
+        if (!controller.signal.aborted && account?.id !== user.id) window.dispatchEvent(new Event('codesync-session-ended'));
       }).catch(() => { /* Transport failures keep the local copy available for recovery. */ })
         .finally(() => { if (pending === controller) pending = null; });
     };
@@ -107,7 +107,7 @@ function AccountForm({ onAuthenticated }: { onAuthenticated: (account: Account) 
   }
   return <>
     <h1>{mode === 'login' ? 'Sign in to CodeSync' : 'Create your account'}</h1>
-    <p className="muted">A shared place to write code together. All signed-in users currently share one document.</p>
+    <p className="muted">Write, run and review code together. Start in the shared playground or create a private workspace.</p>
     <form className="auth-form" onSubmit={event => { void submit(event); }}>
       <label htmlFor="account-email">Email</label>
       <input id="account-email" type="email" autoComplete="username" maxLength={254} required value={email} onChange={event => setEmail(event.target.value)} disabled={pending} />

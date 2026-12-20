@@ -1,14 +1,35 @@
 # Benchmarks
 
-No performance benchmarks have been run. Functional tests and build duration are
-not capacity or synchronization measurements. Shared editing now runs through a
-single local backend, with functional convergence tests but no measured latency or
-capacity. The health endpoint's browser poll interval (3 seconds
-after a request completes) and request timeout (2.5 seconds) are configuration values,
-not measured recovery or collaboration latency. Simulated connection-failure tests
-are functional checks, not server-failure benchmarks.
-The Windows line-ending/reload regression is a correctness check, not a latency
-measurement. Browser-test ports 5174/3002 are separate from the development session.
+## Ten-client local benchmark · 2026-12-20
+
+Run `npm.cmd run db:test:up` followed by `npm.cmd run bench`. This resets the disposable
+test database. Run separately from integration and browser suites. The harness
+starts Redis through Docker Compose, then launches local backend processes.
+
+Windows 10.0.26300, i7-1355U (12 logical processors), 31.65 GiB RAM, Node 24.21,
+PostgreSQL 17 and Redis 7 in Docker Desktop. All processes use one computer.
+Ten authenticated WebSocket clients share one account and one initially empty
+private file. With two workers, five clients connect directly to each. Each round
+inserts one character per client concurrently. After one warmup round, 20 rounds
+are measured. Each round ends when all ten clients see identical text and all
+ten save receipts arrive. Restart time covers killing the first process, starting
+its replacement, opening a new connection and synchronizing the document.
+
+| Run | Workers | Edits/s | Median round ms | p95 round ms | Worker RSS MiB | Restart ms |
+| --- | ---: | ---: | ---: | ---: | --- | ---: |
+| Initial | 1 | 86.0 | 114.3 | 137.4 | 121.5 | 3047 |
+| Revised | 1 | 84.4 | 113.6 | 147.8 | 111.8 | 1441 |
+| Initial | 2 | 64.1 | 86.9 | 504.9 | 155.1 + 166.4 | 3128 |
+| Revised | 2 | 96.4 | 101.9 | 122.9 | 157.3 + 167.7 | 3047 |
+
+The revised relay schedules another pass when a notification arrives during an
+active query. Standalone startup now skips loading Redis. The two-worker p95
+fell while its median rose. Standalone throughput was slightly lower. Each row
+is one short synthetic run. RSS is a single post-load sample for each backend.
+These observations cannot establish maximum capacity, causal effects or typical
+latency for individual keystrokes. Browser rendering is excluded.
+
+## Functional checks
 
 Presence now has functional tests for cursor/selection propagation, join/leave,
 renaming, heartbeat cleanup and WebSocket reconnection with queued edits. No presence
@@ -23,12 +44,12 @@ all client documents discarded. Saved insertion, deletion and empty-document sta
 are recovered from PostgreSQL. Duplicate replay, single-writer rejection and injected
 write failure without acknowledgment/broadcast are also checked. This establishes
 those defined correctness cases, not a measured recovery-time SLA, disk-loss recovery,
-load capacity or distributed fault tolerance. Native PostgreSQL 17 was used on Windows.
+maximum capacity or general distributed fault tolerance. Native PostgreSQL 17 was used on Windows.
 Both Docker PostgreSQL containers have now been exercised with application tests.
 A native-to-Docker development-data transfer preserved 42 update records and the
 reconstructed document across a container restart. This is a correctness check,
 not a throughput, capacity or recovery-time measurement.
-No performance numbers are claimed.
+
 
 ## Accounts correctness evidence
 
@@ -40,6 +61,9 @@ These are security/correctness checks, not a penetration test or capacity measur
 The two-job scrypt cap, 60-attempt limiter and seven-day session duration are configured
 limits, not measured throughput or availability claims. Each queued collaboration frame
 now reads session state from PostgreSQL; measure this cost before optimizing/caching.
+
+Runner limits in README are configured bounds. Local correctness checks exercise
+parallel execution, timeout, output truncation, cancellation and isolation.
 
 ## Planned methodology
 

@@ -6,10 +6,14 @@
     "apps/*",
     "packages/*"
   ],
+  "overrides": { "dompurify": "3.5.1", "minimatch": "11.0.19", "glob": "^14.0.6" },
   "engines": {
     "node": ">=24 <25"
   },
   "scripts": {
+    "start": "node scripts/start.mjs",
+    "start:cluster": "node scripts/start.mjs --cluster",
+    "test:runner": "node scripts/test-runner.mjs",
     "dev": "npm run dev --workspace @codesync/web",
     "dev:server": "npm run dev --workspace @codesync/server",
     "build": "npm run typecheck && npm run build --workspaces --if-present",
@@ -23,6 +27,7 @@
     "db:local:stop": "node scripts/local-postgres.mjs --stop",
     "db:local:test:stop": "node scripts/local-postgres.mjs --test --stop",
     "db:migrate": "node apps/server/src/migrate.ts",
+    "bench": "node scripts/test-integration.mjs --benchmark",
     "test:integration": "node scripts/test-integration.mjs",
     "setup": "node scripts/setup.mjs",
     "db:down": "docker compose stop postgres",

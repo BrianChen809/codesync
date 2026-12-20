@@ -57,13 +57,13 @@ do not generate the whole system at once.
 
 ## Current milestone and commands
 
-Milestone 3, part 2: one PostgreSQL-backed Yjs shared document with Awareness names,
-colors, cursors, selections and connected-user roster. Binary updates commit before
-broadcast; ordered checkpoint receipts gate Saved status. Startup restores before
-listening; a database advisory lock permits only one backend. Registration/login/logout
-and PostgreSQL-backed sessions now protect WebSocket admission and frames. All registered
-users share the one document; no workspace memberships/roles, multiple files, history UI
-or execution yet. Presence profiles remain self-selected tab-local labels.
+The original shared playground remains open to registered users. Private projects
+have owner/editor/viewer access, file paths, trash, history and isolated Yjs rooms.
+Enforce permissions in REST, WebSockets and transactionally at write time.
+Run uses Java 21 and a local disposable Node Docker container per job. Keep it
+loopback-only. Use npm run setup then npm start for the combined local app,
+and npm run test:runner for container checks. The individual commands follow.
+
 Use Node.js 24 and npm workspaces. Run commands from the repository root:
 
 ```powershell
@@ -75,6 +75,7 @@ npm run dev:server
 npm test
 npm run db:test:up # native alternative: db:local:test
 npm run test:integration
+npm run bench # optional, uses Docker Redis and clears the same _test DB
 npm run build
 npx playwright install chromium
 npm run test:e2e
@@ -93,7 +94,7 @@ failure in desktop and mobile Chromium. Additional tests cover independent-brows
 convergence, local-user undo, shared reset, reload and real WebSocket protocol flow.
 Separate PostgreSQL integration tests establish defined process-restart durability
 with no surviving clients, not disk-loss or backup recovery. Browser tests run
-serially because all use the same fixed room. Disable BroadcastChannel so tests and
+serially because many use the shared playground. Disable BroadcastChannel so tests and
 the product actually exercise the server. Use one shared template in packages/protocol.
 Version the reserved seed identity in collaboration.ts if changing the template.
 Never seed each browser independently. Keep initial loading read-only and never
@@ -120,7 +121,7 @@ before commit or infer durable deletion from state vectors alone. Checkpoint typ
 4/5 are shared protocol constants. Preserve ordered frame processing and stale-ACK
 rejection. Storage errors must fail closed; no production in-memory fallback.
 The document ownership connection holds a session advisory lock; retain single-writer
-restriction until Redis/outbox/reconciliation are implemented. Add new numbered SQL
+restriction outside the optional Redis cluster. Cluster workers take shared advisory locks and serialize document commits with PostgreSQL row locks. Add new numbered SQL
 migrations rather than changing an applied one. Current log has no compaction.
 
 Default development DB is 55432/codesync; tests use 55433/codesync_test. Database test

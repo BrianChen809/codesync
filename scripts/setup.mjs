@@ -22,12 +22,14 @@ try {
     process.exitCode = 1;
   } else {
     run('docker', ['compose', 'up', '-d', '--wait', 'postgres']);
+    try { run('docker', ['image','inspect','node:24-alpine'], true); }
+    catch { run('docker',['pull','node:24-alpine']); }
     // setup targets this Compose database; environment overrides must not migrate another DB.
     execFileSync(process.execPath, ['apps/server/src/migrate.ts'], {
       stdio: 'inherit', windowsHide: true,
       env: { ...process.env, DATABASE_URL: 'postgresql://codesync:codesync_dev@127.0.0.1:55432/codesync' },
     });
-    console.log('Database ready. Run npm run dev:server and npm run dev in separate terminals.');
+    console.log('Database ready. Run npm start to open CodeSync at http://127.0.0.1:5173.');
   }
 } catch {
   console.error('Setup failed. Open Docker Desktop and wait for the engine to start, then retry npm run setup.');

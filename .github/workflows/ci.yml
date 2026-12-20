@@ -28,8 +28,14 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: docker pull node:24-alpine
       - run: npm ci
       - run: npm test
+      - run: npm run test:runner
       - run: npm run test:integration
       - run: npm run build
       - run: npx playwright install --with-deps chromium

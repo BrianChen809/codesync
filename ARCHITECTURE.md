@@ -1,25 +1,40 @@
 # Architecture
 
-## Current: milestone 3, part 2 - accounts and sessions
+## Local application
 
-```text
-Browser: React <--> Monaco <--> Yjs text + temporary Awareness
-   | HTTP /api/health                 | WebSocket /collaboration/main
-   +------------- Vite development proxy -------------+
-                           |
-             Node/Express + ws + one Yjs document
-                           |
-              pg connection pool -> PostgreSQL 17
-                           |
-                 durable binary Yjs update log
-```
+Vite serves React and Monaco, forwarding /api and /collaboration to Express.
+The shared playground uses the original main document. Each private file has
+an immutable UUID and a separate Yjs document, presence roster and ordered
+frame queue. Concurrent first connections share one pending room load.
+Idle private rooms are evicted after their queues drain.
 
-React manages the interface, Monaco edits text, and Yjs merges simultaneous edits.
-y-monaco binds shared text and relative cursors to Monaco. y-websocket transports
-binary synchronization and Awareness frames. BroadcastChannel is disabled so tabs
-exercise the backend. Express handles HTTP and ws handles persistent WebSockets on
-the same listener. No code is executed. Accounts now gate the shared document;
-multiple files and workspace-specific permissions are not implemented.
+The projects router lists memberships, files and owner-only access settings.
+Metadata mutations lock the workspace row. File writes acquire a shared lock
+and recheck write permission before committing. Role changes and trash
+operations close affected sockets. Viewers can receive text and publish
+presence. Updates from viewer sockets never enter the log. Metadata refreshes
+on focus and every 3.5 seconds. Paths model folders and remain unique among
+active files in the same workspace.
+
+History reconstructs text from durable updates, groups typing bursts and
+returns up to 50 versions. Restore runs as a new undoable Yjs transaction.
+The Run endpoint accepts the active buffer from an authenticated editor.
+A Java 21 process receives job IDs and Base64 source over a pipe, schedules
+two workers with a four-job queue and returns bounded output. Each job runs
+in a disposable, unprivileged Node container with no mounts or external
+network. Stop cancels the request. Jobs are transient. See README for limits.
+
+### Optional local cluster
+
+The launch script balances local TCP connections across two workers, removing
+exited workers from rotation. Shared advisory locks exclude single-server mode.
+Each database append acquires the file row lock before allocating a log ID. The
+committed row doubles as an outbox entry until a Redis publish succeeds. Pub/Sub
+wakes other workers to replay the durable file log. Every second each worker
+checks open rooms for missed rows and revalidates sessions and file permissions.
+Yjs merges duplicates. Redis also carries disposable cursor updates. Redis
+outages delay edits and interrupt cross-worker presence until reconnection.
+This mode uses one PostgreSQL instance and one local balancer.
 
 ### Accounts and session boundary
 
@@ -69,10 +84,8 @@ test fixture, with no environment switch to bypass production checks.
 The browser returns to login on code 4001, rechecks session on focus/connection failure,
 and keeps local text when transport checks fail. Unconfirmed text is retained as an
 in-memory recovery download when a session ends; it is lost on reload unless downloaded.
-This does not revoke already delivered text. Membership changes, invitations, roles,
-password recovery/MFA and verified emails are future work. Every registered user can
-currently access the one shared room. Remain loopback-only and review HTTPS/cookie,
-origin, dependency and abuse defenses before deployment.
+Revocation cannot erase already delivered text. Registered accounts share
+the playground. Only members and owners can open private documents.
 
 ### Persistence and ordering
 
@@ -103,7 +116,7 @@ The schema has documents and document_updates, indexed by document and log ID.
 SHA-256 update hashes and a unique constraint make identical retries duplicate-safe;
 Yjs itself also makes replay idempotent. IDs order replay within this single serialized
 writer; they are not a general distributed commit-order mechanism. The log is append-only
-for now: there is no snapshot compaction, history interface or pruning.
+for now: there is no snapshot compaction or pruning.
 
 The pg pool has at most five connections, one reserved for the document ownership
 lock. Connection/query timeouts bound database waits. Session/pool errors trigger
@@ -167,8 +180,8 @@ transactional restore into an empty target, then compared the saved update count
 the reconstructed document after a container restart. The original native cluster
 and private dump remain as pre-transfer recovery copies, not live replicas.
 
-The authenticated prototype remains loopback-only: one fixed room, 16 sockets,
-64 KiB incoming messages, 128 pending frames, and a 1 MiB broadcast-buffer threshold.
+The authenticated prototype remains loopback-only: 16 sockets per room,
+512 KiB incoming messages, 128 pending frames, and a 1 MiB broadcast-buffer threshold.
 These bounds are not complete rate limiting or production security. Validation/replay
 costs and log size grow; large documents can exceed the current sync-frame limit.
 A commit is local durability under PostgreSQL defaults, not an independent backup.
@@ -276,14 +289,14 @@ bounded log retention and document restore/deployment procedures.
 
 ## Decisions made
 
-- npm workspaces keep related TypeScript projects in one repository; Java will use
-  its own build tool. No monorepo orchestration framework is needed yet.
+- npm workspaces keep related TypeScript projects in one repository; Java runs from
+  a single source file with JDK 21. No monorepo orchestration framework is needed yet.
 - Vite provides local development and browser builds; it is not the application backend.
 - Integrate Monaco directly to avoid an additional editor wrapper and CDN loader.
 - Keep only one file and one tab in milestone 1. Do not add fake presence, saving,
   execution, or sharing controls before their behavior exists.
 - Jest checks workspace interactions; Playwright checks actual browser/editor behavior.
-- Current dependency advisories are recorded in README.md. Review compatible
+- Run npm audit when updating dependencies. Review compatible
   upgrades before public deployment or shared untrusted content; do not equate a
   working local prototype with a completed security review.
 

@@ -25,7 +25,7 @@ export function PresencePanel({ profile, participants, connected, onProfileChang
     <section className="presence-panel" aria-labelledby="presence-heading">
       <div className="presence-heading">
         <h2 id="presence-heading">People in this session <span>({participants.length})</span></h2>
-        <span className="muted">Temporary names, no accounts</span>
+        <span className="muted">Display names are local to each tab</span>
       </div>
       <form className="profile-form" onSubmit={update}>
         <label>Display name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={24} required /></label>
